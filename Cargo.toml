@@ -9,12 +9,12 @@ authors = ["124244236@qq.com"]
 
 [workspace.dependencies]
 # Tauri（tray-icon 由子 crate 的 desktop feature 控制）
-tauri = { version = "2.12", features = ["protocol-asset"] }
-tauri-build = { version = "2.7", features = [] }
-tauri-plugin-fs = "2.7"
+tauri = { version = "2.13", features = ["protocol-asset"] }
+tauri-build = { version = "2.8", features = [] }
+tauri-plugin-fs = "2.8"
 tauri-plugin-opener = "2.7"
 tauri-plugin-shell = "2.6"
-tauri-plugin-dialog = "2.8"
+tauri-plugin-dialog = "2.9"
 tauri-plugin-updater = "2.14"
 tauri-plugin-process = "2.4"
 tauri-plugin-os = "2.4"
