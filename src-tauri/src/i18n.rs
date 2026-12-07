@@ -66,7 +66,8 @@ fn zh_cn_messages() -> HashMap<String, String> {
     );
     messages.insert(
         "git.unavailable.message".to_string(),
-        "未检测到系统中安装 Git，Git 仓库后端无法使用。\n\n请先安装 Git，然后重新连接该配置。".to_string(),
+        "未检测到系统中安装 Git，Git 仓库后端无法使用。\n\n请先安装 Git，然后重新连接该配置。"
+            .to_string(),
     );
 
     // 配置相关错误
@@ -303,7 +304,10 @@ fn en_us_messages() -> HashMap<String, String> {
     // Help menu
     messages.insert("help.menuTitle".to_string(), "Help".to_string());
     messages.insert("help.menuItem".to_string(), "Help Manual".to_string());
-    messages.insert("profile.menuItem".to_string(), "Switch Note Library".to_string());
+    messages.insert(
+        "profile.menuItem".to_string(),
+        "Switch Note Library".to_string(),
+    );
     messages.insert(
         "help.checkUpdate".to_string(),
         "Check for Updates".to_string(),

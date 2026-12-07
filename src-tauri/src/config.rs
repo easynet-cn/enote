@@ -311,19 +311,15 @@ impl Configuration {
 }
 
 /// 当前活跃的 Profile 后端类型
+#[derive(Default)]
 pub enum ProfileBackend {
     /// 数据库后端（使用 AppState.database_connection）
+    #[default]
     Database,
     /// 远程 ENote Server 后端
     Server(EnoteServerClient),
     /// Git 仓库后端（使用文件系统 + git CLI）
     Git,
-}
-
-impl Default for ProfileBackend {
-    fn default() -> Self {
-        ProfileBackend::Database
-    }
 }
 
 /// 应用全局状态

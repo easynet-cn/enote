@@ -179,11 +179,9 @@ fn sync_locked(repo_path: &Path, remote: &GitRemoteConfig) -> Result<(), GitSync
     }
 
     // 场景 2：已有仓库，校正远程地址
-    let current = git_sync::get_remote_url(repo_path)
-        .map_err(|e| GitSyncError::from_git(&e))?;
+    let current = git_sync::get_remote_url(repo_path).map_err(|e| GitSyncError::from_git(&e))?;
     if current.as_deref() != Some(remote.url.as_str()) {
-        git_sync::set_remote_url(repo_path, &remote.url)
-            .map_err(|e| GitSyncError::from_git(&e))?;
+        git_sync::set_remote_url(repo_path, &remote.url).map_err(|e| GitSyncError::from_git(&e))?;
     }
 
     // fetch 远程更新

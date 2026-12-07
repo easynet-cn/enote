@@ -91,10 +91,10 @@ pub async fn save_settings(
             .map_err(AppError::from)?;
 
             // Database 后端双写 settings 表（兼容旧版本回退）
-            if matches!(&*app_state.backend.read().await, ProfileBackend::Database) {
-                if let Some(db) = app_state.database_connection.read().await.clone() {
-                    let _ = service::settings::save(&db, settings.clone()).await;
-                }
+            if matches!(&*app_state.backend.read().await, ProfileBackend::Database)
+                && let Some(db) = app_state.database_connection.read().await.clone()
+            {
+                let _ = service::settings::save(&db, settings.clone()).await;
             }
         }
     }

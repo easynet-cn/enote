@@ -15,8 +15,8 @@
 
 mod database_store;
 pub mod factory;
-mod git_store;
 pub(crate) mod git_remote;
+mod git_store;
 pub(crate) mod git_sync;
 mod server_store;
 
@@ -307,7 +307,9 @@ pub trait AccessStore: NoteStore + TodoStore {
         notes: &[Note],
     ) -> Result<HashMap<i64, McpPermission>, AppError> {
         let notebooks = self.find_all_notebooks().await?;
-        Ok(crate::service::mcp_access::notes_permissions(notes, &notebooks))
+        Ok(crate::service::mcp_access::notes_permissions(
+            notes, &notebooks,
+        ))
     }
 
     /// 解析单条笔记权限
@@ -321,9 +323,14 @@ pub trait AccessStore: NoteStore + TodoStore {
                 note_id
             )));
         };
-        let perms = self.resolve_notes_access(std::slice::from_ref(&note)).await?;
+        let perms = self
+            .resolve_notes_access(std::slice::from_ref(&note))
+            .await?;
         perms.get(&note_id).copied().ok_or_else(|| {
-            AppError::from(anyhow::anyhow!("Failed to resolve access for note {}", note_id))
+            AppError::from(anyhow::anyhow!(
+                "Failed to resolve access for note {}",
+                note_id
+            ))
         })
     }
 
@@ -349,8 +356,7 @@ pub trait AccessStore: NoteStore + TodoStore {
             .await?
             .into_iter()
             .find(|nb| nb.id == notebook_id);
-        crate::service::mcp_access::ensure_notebook_write(notebook.as_ref())
-            .map_err(AppError::from)
+        crate::service::mcp_access::ensure_notebook_write(notebook.as_ref()).map_err(AppError::from)
     }
 
     // ======== 待办权限 ========
@@ -384,10 +390,10 @@ pub trait AccessStore: NoteStore + TodoStore {
             tag_accesses_by_todo.insert(todo.id, accesses);
 
             // 关联笔记的 Deny 会连带禁止待办访问
-            if let Some(note_id) = todo.note_id {
-                if let Some(note) = self.find_note_by_id(note_id).await? {
-                    linked_notes.push(note);
-                }
+            if let Some(note_id) = todo.note_id
+                && let Some(note) = self.find_note_by_id(note_id).await?
+            {
+                linked_notes.push(note);
             }
         }
 
@@ -408,9 +414,14 @@ pub trait AccessStore: NoteStore + TodoStore {
                 todo_id
             )));
         };
-        let perms = self.resolve_todos_access(std::slice::from_ref(&todo)).await?;
+        let perms = self
+            .resolve_todos_access(std::slice::from_ref(&todo))
+            .await?;
         perms.get(&todo_id).copied().ok_or_else(|| {
-            AppError::from(anyhow::anyhow!("Failed to resolve access for todo {}", todo_id))
+            AppError::from(anyhow::anyhow!(
+                "Failed to resolve access for todo {}",
+                todo_id
+            ))
         })
     }
 

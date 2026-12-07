@@ -41,5 +41,8 @@ src-tauri/gen/android/key.properties
 *.log
 *.tmp
 
+# README 动态演示原始录屏（最终素材在 doc/assets/）
+.demo-raw/
+
 .trae/
 .workbuddy/

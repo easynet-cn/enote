@@ -18,8 +18,8 @@ use tauri::AppHandle;
 
 use crate::config::{ProfileBackend, database_connection_from_profile};
 use crate::error::AppError;
-use crate::service::enote_server::auth::ServerSecrets;
 use crate::service::enote_server::EnoteServerClient;
+use crate::service::enote_server::auth::ServerSecrets;
 use crate::service::profile::ProfileConfig;
 use crate::store::git_remote::GitRemoteConfig;
 use crate::store::git_sync::GitCredentials;
@@ -176,8 +176,10 @@ pub async fn build_profile_stores(
 
         // Tauri 侧传入 AppHandle 以推送 git-sync-result 事件；
         // 独立 MCP 进程传 None，后台推送线程仍可工作，只是无前端事件。
-        let git_store = Arc::new(GitStore::new(repo_path.clone(), encryption_key.clone())
-            .with_remote(Some(remote.clone()), app_handle));
+        let git_store = Arc::new(
+            GitStore::new(repo_path.clone(), encryption_key.clone())
+                .with_remote(Some(remote.clone()), app_handle),
+        );
 
         let note_store: Arc<dyn NoteStore> = git_store.clone();
         let todo_store: Arc<dyn TodoStore> = git_store.clone();

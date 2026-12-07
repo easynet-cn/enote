@@ -48,6 +48,13 @@ globalThis.__TAURI__ = {
   invoke: vi.fn().mockResolvedValue(undefined),
 }
 
+// i18n 模块加载时会异步调用 @tauri-apps/plugin-os 的 locale()；
+// 未显式 mock 该文件时会抛出 unhandled rejection，这里提供全局默认实现。
+vi.mock('@tauri-apps/plugin-os', () => ({
+  locale: vi.fn().mockResolvedValue('en-US'),
+  platform: vi.fn().mockResolvedValue('macos'),
+}))
+
 // Mock matchMedia for components that use it
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

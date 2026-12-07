@@ -1,5 +1,11 @@
 # ENote
 
+<!-- demo-assets:start -->
+![ENote 演示：笔记、待办与 Profile 切换](doc/assets/enote-demo-zh-CN.gif)
+
+> [观看 MP4](doc/assets/enote-demo-zh-CN.mp4) · [English](README.md)
+<!-- demo-assets:end -->
+
 [English](README.md) | 中文
 
 一个基于 Tauri 的跨平台桌面笔记应用，支持富文本编辑和 Markdown 模式。

@@ -76,11 +76,13 @@ impl NoteStore for DatabaseStore {
     }
 
     async fn create_note(&self, note: &Note) -> Result<Option<Note>, AppError> {
-        self.create_note_with_source(note, OperateSource::User).await
+        self.create_note_with_source(note, OperateSource::User)
+            .await
     }
 
     async fn update_note(&self, note: &Note) -> Result<Option<Note>, AppError> {
-        self.update_note_with_source(note, OperateSource::User).await
+        self.update_note_with_source(note, OperateSource::User)
+            .await
     }
 
     async fn delete_note_by_id(&self, id: i64) -> Result<(), AppError> {
@@ -603,14 +605,10 @@ impl AccessStore for DatabaseStore {
         source: OperateSource,
     ) -> Result<Option<Note>, AppError> {
         let is_encrypted = service::app_log::should_skip_content(&note.content);
-        let result = service::note::create_with_key(
-            &self.db,
-            note,
-            source,
-            self.encryption_key.as_deref(),
-        )
-        .await
-        .map_err(AppError::from)?;
+        let result =
+            service::note::create_with_key(&self.db, note, source, self.encryption_key.as_deref())
+                .await
+                .map_err(AppError::from)?;
         if let Some(ref n) = result {
             let msg = if is_encrypted {
                 format!("Created note: {} [encrypted content]", n.title)
@@ -635,14 +633,10 @@ impl AccessStore for DatabaseStore {
         source: OperateSource,
     ) -> Result<Option<Note>, AppError> {
         let is_encrypted = service::app_log::should_skip_content(&note.content);
-        let result = service::note::update_with_key(
-            &self.db,
-            note,
-            source,
-            self.encryption_key.as_deref(),
-        )
-        .await
-        .map_err(AppError::from)?;
+        let result =
+            service::note::update_with_key(&self.db, note, source, self.encryption_key.as_deref())
+                .await
+                .map_err(AppError::from)?;
         if result.is_some() {
             let msg = if is_encrypted {
                 format!("Updated note: {} [encrypted content]", note.title)

@@ -427,7 +427,7 @@ pub fn list_log_files(log_dir: &Path) -> anyhow::Result<Vec<LogFileInfo>> {
     }
 
     // 按修改时间倒序
-    files.sort_by(|a, b| b.modified_time.cmp(&a.modified_time));
+    files.sort_by_key(|a| std::cmp::Reverse(a.modified_time));
     Ok(files)
 }
 

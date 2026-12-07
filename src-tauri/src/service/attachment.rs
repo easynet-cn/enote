@@ -213,13 +213,13 @@ pub async fn get_stats(db: &DatabaseConnection, app_data_dir: &Path) -> Result<A
     // 计算孤立文件数
     let dir = attachments_dir(app_data_dir);
     let mut orphan_count = 0u64;
-    if dir.exists() {
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if !unique_paths.contains(name.as_str()) {
-                    orphan_count += 1;
-                }
+    if dir.exists()
+        && let Ok(entries) = std::fs::read_dir(&dir)
+    {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !unique_paths.contains(name.as_str()) {
+                orphan_count += 1;
             }
         }
     }
@@ -250,11 +250,9 @@ pub async fn cleanup_orphans(db: &DatabaseConnection, app_data_dir: &Path) -> Re
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
-            if !known_paths.contains(&name) {
-                if std::fs::remove_file(entry.path()).is_ok() {
-                    deleted += 1;
-                    info!("Orphan attachment file deleted: {}", name);
-                }
+            if !known_paths.contains(&name) && std::fs::remove_file(entry.path()).is_ok() {
+                deleted += 1;
+                info!("Orphan attachment file deleted: {}", name);
             }
         }
     }

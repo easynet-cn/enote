@@ -8,7 +8,9 @@ import { AppSelect } from '../ui'
 import type { AppSelectOption } from '../ui'
 
 const { t } = useI18n()
-const { lockMode, lockOnMinimize } = useLockScreen()
+// 别名：避免与下方 defineModel('lockMode'/'lockOnMinimize') 生成的同名 prop 冲突
+// （vue/no-dupe-keys）。这两个是全局运行时状态，用于让设置立即生效。
+const { lockMode: runtimeLockMode, lockOnMinimize: runtimeLockOnMinimize } = useLockScreen()
 
 const currentLockMode = defineModel<'none' | 'password' | 'biometric'>('lockMode', {
   required: true,
@@ -42,7 +44,7 @@ const setLockMode = async (mode: 'none' | 'password' | 'biometric') => {
   if (mode === 'password' && !hasPassword.value) {
     currentLockMode.value = 'password'
     showPasswordForm.value = true
-    lockMode.value = mode
+    runtimeLockMode.value = mode
     emit('save')
     return
   }
@@ -51,7 +53,7 @@ const setLockMode = async (mode: 'none' | 'password' | 'biometric') => {
     hasPassword.value = false
   }
   currentLockMode.value = mode
-  lockMode.value = mode
+  runtimeLockMode.value = mode
   showPasswordForm.value = false
   emit('save')
 }
@@ -103,7 +105,7 @@ const handleRemovePassword = async () => {
     await authApi.clearLockPassword()
     hasPassword.value = false
     currentLockMode.value = 'none'
-    lockMode.value = 'none'
+    runtimeLockMode.value = 'none'
     emit('save')
     showNotification({ type: 'success', message: t('settings.passwordRemoved') })
   } catch {
@@ -113,7 +115,7 @@ const handleRemovePassword = async () => {
 
 const toggleLockOnMinimize = () => {
   lockOnMinimizeEnabled.value = !lockOnMinimizeEnabled.value
-  lockOnMinimize.value = lockOnMinimizeEnabled.value
+  runtimeLockOnMinimize.value = lockOnMinimizeEnabled.value
   emit('save')
 }
 

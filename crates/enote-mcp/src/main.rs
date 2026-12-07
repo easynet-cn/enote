@@ -64,12 +64,12 @@ async fn resolve_settings(
                 return Ok(file_settings);
             }
             match db {
-                Some(db) => Ok(service::settings_file::migrate_from_db(
-                    app_data_dir,
-                    profile_id,
-                    db,
-                )
-                .await?),
+                Some(db) => {
+                    Ok(
+                        service::settings_file::migrate_from_db(app_data_dir, profile_id, db)
+                            .await?,
+                    )
+                }
                 None => Ok(file_settings),
             }
         }

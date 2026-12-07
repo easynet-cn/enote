@@ -13,7 +13,7 @@ use rmcp::{
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
         InitializeRequestParams, InitializeResult, ListToolsResult, PaginatedRequestParams,
-        ProtocolVersion, ServerCapabilities, ServerInfo, Tool,
+        ProtocolVersion, ServerCapabilities, ServerConfig, Tool,
     },
     service::RequestContext,
     tool, tool_router,
@@ -900,13 +900,13 @@ impl ENoteMcpServer {
             .map_err(|e| McpError::internal_error(format!("创建失败: {}", e), None))?;
 
         // 关联标签
-        if let Some(tag_ids) = params.tag_ids {
-            if !tag_ids.is_empty() {
-                self.store
-                    .set_todo_tags(created.id, tag_ids)
-                    .await
-                    .map_err(|e| McpError::internal_error(format!("设置标签失败: {}", e), None))?;
-            }
+        if let Some(tag_ids) = params.tag_ids
+            && !tag_ids.is_empty()
+        {
+            self.store
+                .set_todo_tags(created.id, tag_ids)
+                .await
+                .map_err(|e| McpError::internal_error(format!("设置标签失败: {}", e), None))?;
         }
 
         Ok(CallToolResult::success(vec![ContentBlock::text(format!(
@@ -1093,8 +1093,8 @@ impl ENoteMcpServer {
 // ============================================================================
 
 impl ServerHandler for ENoteMcpServer {
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_protocol_version(ProtocolVersion::V_2024_11_05)
             .with_server_info(
                 Implementation::new("enote-mcp", env!("CARGO_PKG_VERSION"))
@@ -1179,7 +1179,11 @@ impl ServerHandler for ENoteMcpServer {
 mod tests {
     use super::*;
 
-    fn settings(enabled: &str, tools: Option<&str>, known: Option<&str>) -> HashMap<String, String> {
+    fn settings(
+        enabled: &str,
+        tools: Option<&str>,
+        known: Option<&str>,
+    ) -> HashMap<String, String> {
         let mut s = HashMap::new();
         s.insert("mcpEnabled".to_string(), enabled.to_string());
         if let Some(v) = tools {
@@ -1232,11 +1236,7 @@ mod tests {
     #[test]
     fn missing_known_tools_defaults_to_all_new() {
         // 老版本没写 mcpKnownTools → 全部视为新增，不能让老用户升级后无工具可用
-        let enabled = get_enabled_tools(&settings(
-            "1",
-            Some("search_notes"),
-            None,
-        ));
+        let enabled = get_enabled_tools(&settings("1", Some("search_notes"), None));
         assert_eq!(enabled.len(), DEFAULT_TOOLS.len());
     }
 }

@@ -158,10 +158,16 @@ pub fn ensure_permission(
     write: bool,
 ) -> anyhow::Result<()> {
     if !perm.can_read() {
-        anyhow::bail!("AI access denied for this {} (mcp_access=Deny)", entity_kind);
+        anyhow::bail!(
+            "AI access denied for this {} (mcp_access=Deny)",
+            entity_kind
+        );
     }
     if write && !perm.can_write() {
-        anyhow::bail!("This {} is read-only for AI (mcp_access=ReadOnly)", entity_kind);
+        anyhow::bail!(
+            "This {} is read-only for AI (mcp_access=ReadOnly)",
+            entity_kind
+        );
     }
     Ok(())
 }
@@ -199,173 +205,6 @@ pub fn ensure_todo_list_write(list: Option<&TodoList>) -> anyhow::Result<()> {
             );
         }
         _ => Ok(()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::Tag;
-
-    fn tag(id: i64, access: i32) -> Tag {
-        Tag {
-            id,
-            mcp_access: access,
-            ..Default::default()
-        }
-    }
-
-    fn notebook(id: i64, access: i32) -> Notebook {
-        Notebook {
-            id,
-            mcp_access: access,
-            ..Default::default()
-        }
-    }
-
-    fn note(id: i64, access: i32, tags: Vec<Tag>) -> Note {
-        Note {
-            id,
-            mcp_access: access,
-            tags,
-            ..Default::default()
-        }
-    }
-
-    fn todo(id: i64, access: i32, list_id: Option<i64>, note_id: Option<i64>) -> Todo {
-        Todo {
-            id,
-            mcp_access: access,
-            list_id,
-            note_id,
-            ..Default::default()
-        }
-    }
-
-    fn list(id: i64, access: i32) -> TodoList {
-        TodoList {
-            id,
-            mcp_access: access,
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn note_permission_priority() {
-        // 全 Inherit → 默认 ReadWrite
-        assert_eq!(note_permission(&note(1, 0, vec![]), &[]), McpPermission::ReadWrite);
-
-        // 笔记自身设置优先于标签和笔记本
-        let n = note(1, 2, vec![tag(1, 1)]);
-        assert_eq!(note_permission(&n, &[notebook(9, 1)]), McpPermission::ReadOnly);
-
-        // 标签与笔记本取更严格者
-        let mut n = note(1, 0, vec![tag(1, 1), tag(2, 2)]);
-        n.notebook_id = 9;
-        assert_eq!(note_permission(&n, &[notebook(9, 1)]), McpPermission::ReadOnly);
-
-        // 标签 Deny 压过笔记本 ReadWrite
-        let n = note(1, 0, vec![tag(1, 3)]);
-        assert_eq!(note_permission(&n, &[notebook(9, 1)]), McpPermission::Deny);
-
-        // 笔记本 ReadOnly 生效
-        let mut n = note(1, 0, vec![]);
-        n.notebook_id = 9;
-        assert_eq!(note_permission(&n, &[notebook(9, 2)]), McpPermission::ReadOnly);
-    }
-
-    #[test]
-    fn note_permission_denies_encrypted_content() {
-        let mut n = note(1, 1, vec![]);
-        n.content = crypto::encrypt("secret", "key").unwrap();
-        assert_eq!(note_permission(&n, &[]), McpPermission::Deny);
-    }
-
-    #[test]
-    fn todo_permission_priority() {
-        // 关联笔记 Deny 连带禁止，且不可被待办自身 ReadWrite 覆盖
-        let t = todo(1, 1, Some(1), Some(9));
-        assert_eq!(
-            todo_permission(&t, &[list(1, 1)], &[], Some(McpPermission::Deny)),
-            McpPermission::Deny
-        );
-
-        // 待办自身 ReadOnly 优先于标签与清单
-        let t = todo(1, 2, Some(1), None);
-        assert_eq!(
-            todo_permission(&t, &[list(1, 1)], &[1], None),
-            McpPermission::ReadOnly
-        );
-
-        // 标签 Deny 压过清单 ReadWrite
-        let t = todo(1, 0, Some(1), None);
-        assert_eq!(
-            todo_permission(&t, &[list(1, 1)], &[1, 3], None),
-            McpPermission::Deny
-        );
-
-        // 全 Inherit → 默认 ReadWrite
-        let t = todo(1, 0, Some(1), None);
-        assert_eq!(todo_permission(&t, &[list(1, 0)], &[0], None), McpPermission::ReadWrite);
-    }
-
-    #[test]
-    fn batch_permissions_match_single() {
-        let n1 = note(1, 0, vec![tag(1, 2)]);
-        let n2 = note(2, 3, vec![]);
-        let notebooks = [notebook(9, 1)];
-        let perms = notes_permissions(&[n1.clone(), n2.clone()], &notebooks);
-        assert_eq!(perms[&1], note_permission(&n1, &notebooks));
-        assert_eq!(perms[&2], note_permission(&n2, &notebooks));
-
-        let lists = [list(1, 2)];
-        let t1 = todo(1, 0, Some(1), Some(1));
-        let mut tag_map = HashMap::new();
-        tag_map.insert(1, vec![0]);
-        let note_perms = HashMap::from([(1, McpPermission::ReadWrite)]);
-        let todo_perms = todos_permissions(&[t1.clone()], &lists, &tag_map, &note_perms);
-        assert_eq!(
-            todo_perms[&1],
-            todo_permission(&t1, &lists, &[0], Some(McpPermission::ReadWrite))
-        );
-    }
-
-    #[test]
-    fn ensure_permission_messages() {
-        assert!(ensure_permission(McpPermission::ReadWrite, "note", true).is_ok());
-        assert!(ensure_permission(McpPermission::ReadOnly, "note", false).is_ok());
-        assert_eq!(
-            ensure_permission(McpPermission::ReadOnly, "note", true)
-                .unwrap_err()
-                .to_string(),
-            "This note is read-only for AI (mcp_access=ReadOnly)"
-        );
-        assert_eq!(
-            ensure_permission(McpPermission::Deny, "todo", false)
-                .unwrap_err()
-                .to_string(),
-            "AI access denied for this todo (mcp_access=Deny)"
-        );
-    }
-
-    #[test]
-    fn write_guard_messages() {
-        assert!(ensure_notebook_write(None).is_ok());
-        assert!(ensure_notebook_write(Some(&notebook(1, 1))).is_ok());
-        assert_eq!(
-            ensure_notebook_write(Some(&notebook(1, 3)))
-                .unwrap_err()
-                .to_string(),
-            "AI access denied for target notebook (mcp_access=Deny)"
-        );
-        assert!(ensure_todo_list_write(None).is_ok());
-        assert!(ensure_todo_list_write(Some(&list(1, 1))).is_ok());
-        assert_eq!(
-            ensure_todo_list_write(Some(&list(1, 2)))
-                .unwrap_err()
-                .to_string(),
-            "Target todo list is read-only, AI cannot create todos here (mcp_access=ReadOnly)"
-        );
     }
 }
 
@@ -687,12 +526,11 @@ async fn resolve_todo_model_access(
     todo: &entity::todo::Model,
 ) -> anyhow::Result<McpPermission> {
     // 1. 关联笔记连带禁止
-    if let Some(note_id) = todo.note_id {
-        if let Ok(perm) = resolve_note_access(db, note_id).await {
-            if perm == McpPermission::Deny {
-                return Ok(McpPermission::Deny);
-            }
-        }
+    if let Some(note_id) = todo.note_id
+        && let Ok(perm) = resolve_note_access(db, note_id).await
+        && perm == McpPermission::Deny
+    {
+        return Ok(McpPermission::Deny);
     }
 
     // 2. 待办自身设置
@@ -812,11 +650,11 @@ pub async fn resolve_todos_access(
     // 内存计算每条待办的权限
     for todo in todos {
         // 1. 关联笔记连带禁止
-        if let Some(note_id) = todo.note_id {
-            if note_access.get(&note_id) == Some(&McpPermission::Deny) {
-                result.insert(todo.id, McpPermission::Deny);
-                continue;
-            }
+        if let Some(note_id) = todo.note_id
+            && note_access.get(&note_id) == Some(&McpPermission::Deny)
+        {
+            result.insert(todo.id, McpPermission::Deny);
+            continue;
         }
 
         // 2. 待办自身设置
@@ -919,4 +757,187 @@ pub async fn check_todo_list_write(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Tag;
+
+    fn tag(id: i64, access: i32) -> Tag {
+        Tag {
+            id,
+            mcp_access: access,
+            ..Default::default()
+        }
+    }
+
+    fn notebook(id: i64, access: i32) -> Notebook {
+        Notebook {
+            id,
+            mcp_access: access,
+            ..Default::default()
+        }
+    }
+
+    fn note(id: i64, access: i32, tags: Vec<Tag>) -> Note {
+        Note {
+            id,
+            mcp_access: access,
+            tags,
+            ..Default::default()
+        }
+    }
+
+    fn todo(id: i64, access: i32, list_id: Option<i64>, note_id: Option<i64>) -> Todo {
+        Todo {
+            id,
+            mcp_access: access,
+            list_id,
+            note_id,
+            ..Default::default()
+        }
+    }
+
+    fn list(id: i64, access: i32) -> TodoList {
+        TodoList {
+            id,
+            mcp_access: access,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn note_permission_priority() {
+        // 全 Inherit → 默认 ReadWrite
+        assert_eq!(
+            note_permission(&note(1, 0, vec![]), &[]),
+            McpPermission::ReadWrite
+        );
+
+        // 笔记自身设置优先于标签和笔记本
+        let n = note(1, 2, vec![tag(1, 1)]);
+        assert_eq!(
+            note_permission(&n, &[notebook(9, 1)]),
+            McpPermission::ReadOnly
+        );
+
+        // 标签与笔记本取更严格者
+        let mut n = note(1, 0, vec![tag(1, 1), tag(2, 2)]);
+        n.notebook_id = 9;
+        assert_eq!(
+            note_permission(&n, &[notebook(9, 1)]),
+            McpPermission::ReadOnly
+        );
+
+        // 标签 Deny 压过笔记本 ReadWrite
+        let n = note(1, 0, vec![tag(1, 3)]);
+        assert_eq!(note_permission(&n, &[notebook(9, 1)]), McpPermission::Deny);
+
+        // 笔记本 ReadOnly 生效
+        let mut n = note(1, 0, vec![]);
+        n.notebook_id = 9;
+        assert_eq!(
+            note_permission(&n, &[notebook(9, 2)]),
+            McpPermission::ReadOnly
+        );
+    }
+
+    #[test]
+    fn note_permission_denies_encrypted_content() {
+        let mut n = note(1, 1, vec![]);
+        n.content = crypto::encrypt("secret", "key").unwrap();
+        assert_eq!(note_permission(&n, &[]), McpPermission::Deny);
+    }
+
+    #[test]
+    fn todo_permission_priority() {
+        // 关联笔记 Deny 连带禁止，且不可被待办自身 ReadWrite 覆盖
+        let t = todo(1, 1, Some(1), Some(9));
+        assert_eq!(
+            todo_permission(&t, &[list(1, 1)], &[], Some(McpPermission::Deny)),
+            McpPermission::Deny
+        );
+
+        // 待办自身 ReadOnly 优先于标签与清单
+        let t = todo(1, 2, Some(1), None);
+        assert_eq!(
+            todo_permission(&t, &[list(1, 1)], &[1], None),
+            McpPermission::ReadOnly
+        );
+
+        // 标签 Deny 压过清单 ReadWrite
+        let t = todo(1, 0, Some(1), None);
+        assert_eq!(
+            todo_permission(&t, &[list(1, 1)], &[1, 3], None),
+            McpPermission::Deny
+        );
+
+        // 全 Inherit → 默认 ReadWrite
+        let t = todo(1, 0, Some(1), None);
+        assert_eq!(
+            todo_permission(&t, &[list(1, 0)], &[0], None),
+            McpPermission::ReadWrite
+        );
+    }
+
+    #[test]
+    fn batch_permissions_match_single() {
+        let n1 = note(1, 0, vec![tag(1, 2)]);
+        let n2 = note(2, 3, vec![]);
+        let notebooks = [notebook(9, 1)];
+        let perms = notes_permissions(&[n1.clone(), n2.clone()], &notebooks);
+        assert_eq!(perms[&1], note_permission(&n1, &notebooks));
+        assert_eq!(perms[&2], note_permission(&n2, &notebooks));
+
+        let lists = [list(1, 2)];
+        let t1 = todo(1, 0, Some(1), Some(1));
+        let mut tag_map = HashMap::new();
+        tag_map.insert(1, vec![0]);
+        let note_perms = HashMap::from([(1, McpPermission::ReadWrite)]);
+        let todo_perms =
+            todos_permissions(std::slice::from_ref(&t1), &lists, &tag_map, &note_perms);
+        assert_eq!(
+            todo_perms[&1],
+            todo_permission(&t1, &lists, &[0], Some(McpPermission::ReadWrite))
+        );
+    }
+
+    #[test]
+    fn ensure_permission_messages() {
+        assert!(ensure_permission(McpPermission::ReadWrite, "note", true).is_ok());
+        assert!(ensure_permission(McpPermission::ReadOnly, "note", false).is_ok());
+        assert_eq!(
+            ensure_permission(McpPermission::ReadOnly, "note", true)
+                .unwrap_err()
+                .to_string(),
+            "This note is read-only for AI (mcp_access=ReadOnly)"
+        );
+        assert_eq!(
+            ensure_permission(McpPermission::Deny, "todo", false)
+                .unwrap_err()
+                .to_string(),
+            "AI access denied for this todo (mcp_access=Deny)"
+        );
+    }
+
+    #[test]
+    fn write_guard_messages() {
+        assert!(ensure_notebook_write(None).is_ok());
+        assert!(ensure_notebook_write(Some(&notebook(1, 1))).is_ok());
+        assert_eq!(
+            ensure_notebook_write(Some(&notebook(1, 3)))
+                .unwrap_err()
+                .to_string(),
+            "AI access denied for target notebook (mcp_access=Deny)"
+        );
+        assert!(ensure_todo_list_write(None).is_ok());
+        assert!(ensure_todo_list_write(Some(&list(1, 1))).is_ok());
+        assert_eq!(
+            ensure_todo_list_write(Some(&list(1, 2)))
+                .unwrap_err()
+                .to_string(),
+            "Target todo list is read-only, AI cannot create todos here (mcp_access=ReadOnly)"
+        );
+    }
 }

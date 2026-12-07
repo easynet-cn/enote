@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 /// 网络操作默认超时（秒）：常规命令 60s
@@ -103,7 +103,10 @@ fn run_git_with(
                 if !status.success() {
                     bail!(
                         "git {} 执行失败: {}",
-                        args.iter().find(|a| !a.starts_with('-')).copied().unwrap_or(""),
+                        args.iter()
+                            .find(|a| !a.starts_with('-'))
+                            .copied()
+                            .unwrap_or(""),
                         String::from_utf8_lossy(&output.stderr).trim()
                     );
                 }
@@ -150,7 +153,10 @@ fn network_envs(creds: &GitCredentials) -> Vec<(&'static str, String)> {
             envs.push(("GIT_CONFIG_VALUE_0", String::new()));
             envs.push(("GIT_CONFIG_KEY_1", "http.extraHeader".to_string()));
             let token = STANDARD.encode(format!("{username}:{password}"));
-            envs.push(("GIT_CONFIG_VALUE_1", format!("Authorization: Basic {token}")));
+            envs.push((
+                "GIT_CONFIG_VALUE_1",
+                format!("Authorization: Basic {token}"),
+            ));
         }
         GitCredentials::Ssh => {
             envs.push((
@@ -172,19 +178,12 @@ const SLOW_SPEED_ARGS: [&str; 4] = [
 ];
 
 /// 克隆远程仓库到目标目录（父目录会自动创建）
-pub fn clone_repo(
-    url: &str,
-    target_dir: &Path,
-    creds: &GitCredentials,
-) -> Result<()> {
+pub fn clone_repo(url: &str, target_dir: &Path, creds: &GitCredentials) -> Result<()> {
     if let Some(parent) = target_dir.parent() {
         std::fs::create_dir_all(parent)?;
     }
     let envs = network_envs(creds);
-    let env_refs: Vec<(&str, &str)> = envs
-        .iter()
-        .map(|(k, v)| (*k, v.as_str()))
-        .collect();
+    let env_refs: Vec<(&str, &str)> = envs.iter().map(|(k, v)| (*k, v.as_str())).collect();
     // target_dir 的父目录作为工作目录，目标以路径参数传入
     let work_dir = target_dir.parent().unwrap_or(Path::new("."));
     let target = target_dir
@@ -223,10 +222,7 @@ pub fn has_head(repo_path: &Path) -> bool {
 /// 拉取远程更新（fetch）
 pub fn fetch(repo_path: &Path, creds: &GitCredentials) -> Result<()> {
     let envs = network_envs(creds);
-    let env_refs: Vec<(&str, &str)> = envs
-        .iter()
-        .map(|(k, v)| (*k, v.as_str()))
-        .collect();
+    let env_refs: Vec<(&str, &str)> = envs.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let mut args: Vec<&str> = SLOW_SPEED_ARGS.to_vec();
     args.extend(["fetch", "origin"]);
     run_git_with(repo_path, &args, &env_refs, Some(NETWORK_TIMEOUT_SECS))?;
@@ -236,10 +232,7 @@ pub fn fetch(repo_path: &Path, creds: &GitCredentials) -> Result<()> {
 /// 以 rebase 方式整合远程更新（含 autostash，冲突时由调用方 abort）
 pub fn pull_rebase(repo_path: &Path, creds: &GitCredentials) -> Result<()> {
     let envs = network_envs(creds);
-    let env_refs: Vec<(&str, &str)> = envs
-        .iter()
-        .map(|(k, v)| (*k, v.as_str()))
-        .collect();
+    let env_refs: Vec<(&str, &str)> = envs.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let mut args: Vec<&str> = SLOW_SPEED_ARGS.to_vec();
     args.extend(["pull", "--rebase", "--autostash", "origin", "HEAD"]);
     run_git_with(repo_path, &args, &env_refs, Some(NETWORK_TIMEOUT_SECS))?;
@@ -254,10 +247,7 @@ pub fn rebase_abort(repo_path: &Path) -> Result<()> {
 /// 推送当前分支到 origin 并建立上游跟踪（`-u origin HEAD` 推同名分支）
 pub fn push(repo_path: &Path, creds: &GitCredentials) -> Result<()> {
     let envs = network_envs(creds);
-    let env_refs: Vec<(&str, &str)> = envs
-        .iter()
-        .map(|(k, v)| (*k, v.as_str()))
-        .collect();
+    let env_refs: Vec<(&str, &str)> = envs.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let mut args: Vec<&str> = SLOW_SPEED_ARGS.to_vec();
     args.extend(["push", "-u", "origin", "HEAD"]);
     run_git_with(repo_path, &args, &env_refs, Some(NETWORK_TIMEOUT_SECS))?;
@@ -267,10 +257,7 @@ pub fn push(repo_path: &Path, creds: &GitCredentials) -> Result<()> {
 /// 测试远程仓库是否可访问（ls-remote，供向导「测试连接」使用）
 pub fn ls_remote(url: &str, creds: &GitCredentials) -> Result<()> {
     let envs = network_envs(creds);
-    let env_refs: Vec<(&str, &str)> = envs
-        .iter()
-        .map(|(k, v)| (*k, v.as_str()))
-        .collect();
+    let env_refs: Vec<(&str, &str)> = envs.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let mut args: Vec<&str> = SLOW_SPEED_ARGS.to_vec();
     args.extend(["ls-remote", "--heads", url]);
     run_git_with(Path::new("."), &args, &env_refs, Some(NETWORK_TIMEOUT_SECS))?;
@@ -293,7 +280,8 @@ pub fn classify_git_error(stderr: &str) -> &'static str {
         || (s.contains("rebase") && s.contains("conflict"))
     {
         "GIT_CONFLICT"
-    } else if s.contains("rejected") || s.contains("non-fast-forward") || s.contains("fetch first") {
+    } else if s.contains("rejected") || s.contains("non-fast-forward") || s.contains("fetch first")
+    {
         "GIT_PUSH_REJECTED"
     } else if s.contains("authentication failed")
         || s.contains("could not read username")
@@ -332,7 +320,9 @@ mod tests {
     #[test]
     fn test_classify_conflict() {
         assert_eq!(
-            classify_git_error("error: could not apply abc123... fix\nResolve all conflicts manually"),
+            classify_git_error(
+                "error: could not apply abc123... fix\nResolve all conflicts manually"
+            ),
             "GIT_CONFLICT"
         );
         assert_eq!(
@@ -360,7 +350,9 @@ mod tests {
             "GIT_AUTH_FAILED"
         );
         assert_eq!(
-            classify_git_error("remote: Permission to x/y.git denied.\nfatal: unable to access: 403 Forbidden"),
+            classify_git_error(
+                "remote: Permission to x/y.git denied.\nfatal: unable to access: 403 Forbidden"
+            ),
             "GIT_AUTH_FAILED"
         );
         assert_eq!(
@@ -391,7 +383,10 @@ mod tests {
 
     #[test]
     fn test_classify_fallback() {
-        assert_eq!(classify_git_error("some weird unknown error"), "GIT_SYNC_FAILED");
+        assert_eq!(
+            classify_git_error("some weird unknown error"),
+            "GIT_SYNC_FAILED"
+        );
     }
 
     #[test]
@@ -409,9 +404,7 @@ mod tests {
         // SSH：三件套 + GIT_SSH_COMMAND
         let ssh_envs = network_envs(&GitCredentials::Ssh);
         assert!(ssh_envs.iter().any(|(k, _)| *k == "GIT_SSH_COMMAND"));
-        assert!(ssh_envs
-            .iter()
-            .any(|(_, v)| v.contains("BatchMode=yes")));
+        assert!(ssh_envs.iter().any(|(_, v)| v.contains("BatchMode=yes")));
     }
 
     #[test]
@@ -420,7 +413,11 @@ mod tests {
             username: "alice".to_string(),
             password: "tok".to_string(),
         });
-        let find = |key: &str| envs.iter().find(|(k, _)| *k == key).map(|(_, v)| v.as_str());
+        let find = |key: &str| {
+            envs.iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| v.as_str())
+        };
         assert_eq!(find("GIT_CONFIG_COUNT"), Some("2"));
         assert_eq!(find("GIT_CONFIG_KEY_0"), Some("credential.helper"));
         assert_eq!(find("GIT_CONFIG_VALUE_0"), Some(""));

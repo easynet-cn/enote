@@ -102,9 +102,7 @@ pub async fn clear_app_logs(app_state: tauri::State<'_, Arc<AppState>>) -> Resul
             let client = require_server(&app_state).await?;
             client.clear_app_logs().await
         }
-        ProfileBackend::Git => {
-            file_log_op(&app_state, move |dir| service::app_log_file::clear_all(dir)).await
-        }
+        ProfileBackend::Git => file_log_op(&app_state, service::app_log_file::clear_all).await,
         ProfileBackend::Database => {
             let db = require_db(&app_state).await?;
             service::app_log::clear_all(&db)

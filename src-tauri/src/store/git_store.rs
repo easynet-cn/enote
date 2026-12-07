@@ -326,15 +326,10 @@ fn push_loop(
 ) {
     let (lock, cvar) = &*channel;
     loop {
-        let mut state = lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         // 等待脏标记或超时唤醒
         let (guard, _) = cvar
-            .wait_timeout(
-                state,
-                Duration::from_secs(PUSH_DEBOUNCE_SECS),
-            )
+            .wait_timeout(state, Duration::from_secs(PUSH_DEBOUNCE_SECS))
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         state = guard;
         if state.shutdown {
@@ -406,10 +401,8 @@ impl GitStore {
             let thread_config = config.clone();
             std::thread::Builder::new()
                 .name("git-push".to_string())
-            .spawn(move || {
-                push_loop(repo_path, thread_config, thread_handle, thread_channel)
-            })
-            .ok();
+                .spawn(move || push_loop(repo_path, thread_config, thread_handle, thread_channel))
+                .ok();
             self.remote = Some(config);
             self.push_channel = Some(channel);
         }
@@ -516,10 +509,7 @@ impl GitStore {
 
     /// git add + commit（失败静默忽略；远程模式下提交成功后调度去抖推送）
     fn git_commit(&self, message: &str) {
-        let remote_active = self
-            .remote
-            .as_ref()
-            .is_some_and(|r| !r.url.is_empty());
+        let remote_active = self.remote.as_ref().is_some_and(|r| !r.url.is_empty());
         // 远程模式下本地提交与网络同步共用 git 操作锁，避免 index.lock 竞争
         let _guard = if remote_active {
             Some(git_remote::lock_git_ops())
@@ -534,11 +524,11 @@ impl GitStore {
 
     /// 标记存在待推送提交并唤醒后台去抖线程
     fn schedule_push(&self) {
-        if let Some(channel) = &self.push_channel {
-            if let Ok(mut state) = channel.0.lock() {
-                state.dirty = true;
-                channel.1.notify_one();
-            }
+        if let Some(channel) = &self.push_channel
+            && let Ok(mut state) = channel.0.lock()
+        {
+            state.dirty = true;
+            channel.1.notify_one();
         }
     }
 
@@ -584,24 +574,22 @@ impl GitStore {
 
     /// 加密内容（如果密钥存在且内容未加密）
     fn encrypt_content(&self, content: &str) -> String {
-        if let Some(ref key) = self.enc_key {
-            if !crypto::is_encrypted(content) {
-                if let Ok(encrypted) = crypto::encrypt(content, key) {
-                    return encrypted;
-                }
-            }
+        if let Some(ref key) = self.enc_key
+            && !crypto::is_encrypted(content)
+            && let Ok(encrypted) = crypto::encrypt(content, key)
+        {
+            return encrypted;
         }
         content.to_string()
     }
 
     /// 解密内容（如果已加密），用于搜索匹配
     fn decrypt_content(&self, content: &str) -> String {
-        if let Some(ref key) = self.enc_key {
-            if crypto::is_encrypted(content) {
-                if let Ok(decrypted) = crypto::decrypt(content, key) {
-                    return decrypted;
-                }
-            }
+        if let Some(ref key) = self.enc_key
+            && crypto::is_encrypted(content)
+            && let Ok(decrypted) = crypto::decrypt(content, key)
+        {
+            return decrypted;
         }
         content.to_string()
     }
@@ -817,14 +805,14 @@ impl GitStore {
         if let Ok(entries) = std::fs::read_dir(&templates_dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                if path.extension().map(|e| e == "md").unwrap_or(false) {
-                    if let Ok(content) = std::fs::read_to_string(&path) {
-                        let (yaml, _) = Self::split_frontmatter(&content);
-                        if let Some(y) = yaml {
-                            if let Ok(fm) = yaml_serde::from_str::<TemplateFrontmatter>(&y) {
-                                index.insert(fm.id, path);
-                            }
-                        }
+                if path.extension().map(|e| e == "md").unwrap_or(false)
+                    && let Ok(content) = std::fs::read_to_string(&path)
+                {
+                    let (yaml, _) = Self::split_frontmatter(&content);
+                    if let Some(y) = yaml
+                        && let Ok(fm) = yaml_serde::from_str::<TemplateFrontmatter>(&y)
+                    {
+                        index.insert(fm.id, path);
                     }
                 }
             }
@@ -841,16 +829,16 @@ impl GitStore {
             let path = entry.path();
             if path.is_dir() {
                 Self::scan_md_files(&path, index);
-            } else if path.extension().map(|e| e == "md").unwrap_or(false) {
-                if let Ok(content) = std::fs::read_to_string(&path) {
-                    let (yaml, _) = Self::split_frontmatter(&content);
-                    if let Some(y) = yaml {
-                        // 尝试解析为 NoteFrontmatter
-                        if let Ok(fm) = yaml_serde::from_str::<NoteFrontmatter>(&y) {
-                            if fm.id > 0 {
-                                index.insert(fm.id, path);
-                            }
-                        }
+            } else if path.extension().map(|e| e == "md").unwrap_or(false)
+                && let Ok(content) = std::fs::read_to_string(&path)
+            {
+                let (yaml, _) = Self::split_frontmatter(&content);
+                if let Some(y) = yaml {
+                    // 尝试解析为 NoteFrontmatter
+                    if let Ok(fm) = yaml_serde::from_str::<NoteFrontmatter>(&y)
+                        && fm.id > 0
+                    {
+                        index.insert(fm.id, path);
                     }
                 }
             }
@@ -884,13 +872,13 @@ impl GitStore {
 
             let meta_path = path.join(".notebook.yml");
             if meta_path.exists() {
-                if let Ok(content) = std::fs::read_to_string(&meta_path) {
-                    if let Ok(mut meta) = yaml_serde::from_str::<NotebookMeta>(&content) {
-                        if meta.dir_name.is_empty() {
-                            meta.dir_name = dir_name;
-                        }
-                        result.insert(meta.id, meta);
+                if let Ok(content) = std::fs::read_to_string(&meta_path)
+                    && let Ok(mut meta) = yaml_serde::from_str::<NotebookMeta>(&content)
+                {
+                    if meta.dir_name.is_empty() {
+                        meta.dir_name = dir_name;
                     }
+                    result.insert(meta.id, meta);
                 }
             } else if dir_name != "_unlisted" {
                 // 无元数据文件的目录，自动创建
@@ -942,13 +930,13 @@ impl GitStore {
 
             let meta_path = path.join(".todo-list.yml");
             if meta_path.exists() {
-                if let Ok(content) = std::fs::read_to_string(&meta_path) {
-                    if let Ok(mut meta) = yaml_serde::from_str::<TodoListMeta>(&content) {
-                        if meta.dir_name.is_empty() {
-                            meta.dir_name = dir_name;
-                        }
-                        result.insert(meta.id, meta);
+                if let Ok(content) = std::fs::read_to_string(&meta_path)
+                    && let Ok(mut meta) = yaml_serde::from_str::<TodoListMeta>(&content)
+                {
+                    if meta.dir_name.is_empty() {
+                        meta.dir_name = dir_name;
                     }
+                    result.insert(meta.id, meta);
                 }
             } else {
                 // 自动创建
@@ -982,10 +970,10 @@ impl GitStore {
         if !path.exists() {
             return Vec::new();
         }
-        if let Ok(content) = std::fs::read_to_string(&path) {
-            if let Ok(tags_file) = yaml_serde::from_str::<TagsFile>(&content) {
-                return tags_file.tags;
-            }
+        if let Ok(content) = std::fs::read_to_string(&path)
+            && let Ok(tags_file) = yaml_serde::from_str::<TagsFile>(&content)
+        {
+            return tags_file.tags;
         }
         Vec::new()
     }
@@ -1008,11 +996,11 @@ impl GitStore {
         for path in note_index.values() {
             if let Ok(content) = std::fs::read_to_string(path) {
                 let (yaml, _) = Self::split_frontmatter(&content);
-                if let Some(y) = yaml {
-                    if let Ok(fm) = yaml_serde::from_str::<NoteFrontmatter>(&y) {
-                        for link in &fm.links {
-                            max_id = max_id.max(link.id);
-                        }
+                if let Some(y) = yaml
+                    && let Ok(fm) = yaml_serde::from_str::<NoteFrontmatter>(&y)
+                {
+                    for link in &fm.links {
+                        max_id = max_id.max(link.id);
                     }
                 }
             }
@@ -1027,11 +1015,11 @@ impl GitStore {
         for path in note_index.values() {
             if let Ok(content) = std::fs::read_to_string(path) {
                 let (yaml, _) = Self::split_frontmatter(&content);
-                if let Some(y) = yaml {
-                    if let Ok(fm) = yaml_serde::from_str::<NoteFrontmatter>(&y) {
-                        for att in &fm.attachments {
-                            max_id = max_id.max(att.id);
-                        }
+                if let Some(y) = yaml
+                    && let Ok(fm) = yaml_serde::from_str::<NoteFrontmatter>(&y)
+                {
+                    for att in &fm.attachments {
+                        max_id = max_id.max(att.id);
                     }
                 }
             }
@@ -1469,10 +1457,10 @@ impl GitStore {
                 Err(_) => continue,
             };
             let (yaml, _) = Self::split_frontmatter(&content);
-            if let Some(y) = yaml {
-                if let Ok(fm) = yaml_serde::from_str::<NoteFrontmatter>(&y) {
-                    all.extend(fm.attachments);
-                }
+            if let Some(y) = yaml
+                && let Ok(fm) = yaml_serde::from_str::<NoteFrontmatter>(&y)
+            {
+                all.extend(fm.attachments);
             }
         }
         Ok(all)
@@ -1508,7 +1496,7 @@ impl NoteStore for GitStore {
         }
         note.update_time = Some(now);
 
-        let uuid = note.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+        let uuid = note.uuid.clone().unwrap_or_else(Self::gen_uuid);
         let uuid = if uuid.is_empty() {
             Self::gen_uuid()
         } else {
@@ -1561,7 +1549,7 @@ impl NoteStore for GitStore {
         note.notebook_name = new_notebook_name;
 
         let deleted = old_fm.deleted_at.is_some();
-        let uuid = note.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+        let uuid = note.uuid.clone().unwrap_or_else(Self::gen_uuid);
         let new_path = self.note_file_path(&uuid, &note.notebook_name, deleted);
 
         // 写入新位置
@@ -1585,7 +1573,7 @@ impl NoteStore for GitStore {
         let mut note = self.read_note_file(&path).await?;
         note.deleted_at = Some(Utc::now().naive_local());
 
-        let uuid = note.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+        let uuid = note.uuid.clone().unwrap_or_else(Self::gen_uuid);
         let new_path = self.note_file_path(&uuid, &note.notebook_name, true);
 
         // 写入回收站
@@ -1719,7 +1707,7 @@ impl NoteStore for GitStore {
         for &id in note_ids {
             if let Some(path) = self.get_note_path(id) {
                 let mut note = self.read_note_file(&path).await?;
-                let old_uuid = note.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+                let old_uuid = note.uuid.clone().unwrap_or_else(Self::gen_uuid);
                 note.notebook_id = notebook_id;
                 note.notebook_name = notebook_name.clone();
                 note.update_time = Some(Utc::now().naive_local());
@@ -1785,7 +1773,7 @@ impl NoteStore for GitStore {
         note.deleted_at = None;
         note.update_time = Some(Utc::now().naive_local());
 
-        let uuid = note.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+        let uuid = note.uuid.clone().unwrap_or_else(Self::gen_uuid);
         let new_path = self.note_file_path(&uuid, &note.notebook_name, false);
 
         self.write_note_file(&new_path, &note).await?;
@@ -1818,10 +1806,10 @@ impl NoteStore for GitStore {
                     // 解析 ID 并从索引中移除
                     if let Ok(content) = tokio::fs::read_to_string(&path).await {
                         let (yaml, _) = Self::split_frontmatter(&content);
-                        if let Some(y) = yaml {
-                            if let Ok(fm) = yaml_serde::from_str::<NoteFrontmatter>(&y) {
-                                self.unindex_note(fm.id);
-                            }
+                        if let Some(y) = yaml
+                            && let Ok(fm) = yaml_serde::from_str::<NoteFrontmatter>(&y)
+                        {
+                            self.unindex_note(fm.id);
                         }
                     }
                     let _ = tokio::fs::remove_file(&path).await;
@@ -1842,16 +1830,16 @@ impl NoteStore for GitStore {
         if let Ok(mut entries) = tokio::fs::read_dir(&trash_dir).await {
             while let Ok(Some(entry)) = entries.next_entry().await {
                 let path = entry.path();
-                if path.extension().map(|e| e == "md").unwrap_or(false) {
-                    if let Ok(note) = self.read_note_file(&path).await {
-                        notes.push(note);
-                    }
+                if path.extension().map(|e| e == "md").unwrap_or(false)
+                    && let Ok(note) = self.read_note_file(&path).await
+                {
+                    notes.push(note);
                 }
             }
         }
 
         // 按删除时间倒序
-        notes.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
+        notes.sort_by_key(|a| std::cmp::Reverse(a.deleted_at));
 
         let total = notes.len() as i64;
         let start = page_param.start() as usize;
@@ -1979,12 +1967,12 @@ impl NoteStore for GitStore {
             if let Ok(mut entries) = tokio::fs::read_dir(&new_dir_path).await {
                 while let Ok(Some(entry)) = entries.next_entry().await {
                     let path = entry.path();
-                    if path.extension().map(|e| e == "md").unwrap_or(false) {
-                        if let Ok(mut note) = self.read_note_file(&path).await {
-                            note.notebook_name = notebook.name.clone();
-                            note.update_time = Some(Utc::now().naive_local());
-                            let _ = self.write_note_file(&path, &note).await;
-                        }
+                    if path.extension().map(|e| e == "md").unwrap_or(false)
+                        && let Ok(mut note) = self.read_note_file(&path).await
+                    {
+                        note.notebook_name = notebook.name.clone();
+                        note.update_time = Some(Utc::now().naive_local());
+                        let _ = self.write_note_file(&path, &note).await;
                     }
                 }
             }
@@ -1993,7 +1981,7 @@ impl NoteStore for GitStore {
             {
                 let mut idx = self.note_index.write().unwrap();
                 for path in idx.values_mut() {
-                    if let Some(rel) = path.strip_prefix(&old_dir_path).ok() {
+                    if let Ok(rel) = path.strip_prefix(&old_dir_path) {
                         *path = new_dir_path.join(rel);
                     }
                 }
@@ -2043,16 +2031,16 @@ impl NoteStore for GitStore {
         if let Ok(mut entries) = tokio::fs::read_dir(&dir_path).await {
             while let Ok(Some(entry)) = entries.next_entry().await {
                 let path = entry.path();
-                if path.extension().map(|e| e == "md").unwrap_or(false) {
-                    if let Ok(mut note) = self.read_note_file(&path).await {
-                        note.deleted_at = Some(Utc::now().naive_local());
-                        note.notebook_name = meta.name.clone();
-                        let uuid = note.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
-                        let trash_path = self.note_file_path(&uuid, &note.notebook_name, true);
-                        self.write_note_file(&trash_path, &note).await?;
-                        self.index_note(note.id, trash_path);
-                        let _ = tokio::fs::remove_file(&path).await;
-                    }
+                if path.extension().map(|e| e == "md").unwrap_or(false)
+                    && let Ok(mut note) = self.read_note_file(&path).await
+                {
+                    note.deleted_at = Some(Utc::now().naive_local());
+                    note.notebook_name = meta.name.clone();
+                    let uuid = note.uuid.clone().unwrap_or_else(Self::gen_uuid);
+                    let trash_path = self.note_file_path(&uuid, &note.notebook_name, true);
+                    self.write_note_file(&trash_path, &note).await?;
+                    self.index_note(note.id, trash_path);
+                    let _ = tokio::fs::remove_file(&path).await;
                 }
             }
         }
@@ -2179,17 +2167,17 @@ impl NoteStore for GitStore {
         for path in note_paths {
             if let Ok(content) = tokio::fs::read_to_string(&path).await {
                 let (yaml, body) = Self::split_frontmatter(&content);
-                if let Some(y) = yaml {
-                    if let Ok(mut fm) = yaml_serde::from_str::<NoteFrontmatter>(&y) {
-                        let before_len = fm.tags.len();
-                        if let Some(rm) = &removed_name {
-                            fm.tags.retain(|name| name != rm);
-                        }
-                        if fm.tags.len() != before_len {
-                            let new_yaml = yaml_serde::to_string(&fm).unwrap_or_default();
-                            let new_content = Self::join_frontmatter(&new_yaml, &body);
-                            let _ = tokio::fs::write(&path, new_content).await;
-                        }
+                if let Some(y) = yaml
+                    && let Ok(mut fm) = yaml_serde::from_str::<NoteFrontmatter>(&y)
+                {
+                    let before_len = fm.tags.len();
+                    if let Some(rm) = &removed_name {
+                        fm.tags.retain(|name| name != rm);
+                    }
+                    if fm.tags.len() != before_len {
+                        let new_yaml = yaml_serde::to_string(&fm).unwrap_or_default();
+                        let new_content = Self::join_frontmatter(&new_yaml, &body);
+                        let _ = tokio::fs::write(&path, new_content).await;
                     }
                 }
             }
@@ -2240,7 +2228,7 @@ impl NoteStore for GitStore {
         }
         template.update_time = Some(now);
 
-        let uuid = template.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+        let uuid = template.uuid.clone().unwrap_or_else(Self::gen_uuid);
         let path = self.template_file_path(&uuid);
         self.write_template_file(&path, &template).await?;
         self.index_template(template.id, path);
@@ -2272,7 +2260,7 @@ impl NoteStore for GitStore {
             template.uuid = Some(Self::gen_uuid());
         }
 
-        let uuid = template.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+        let uuid = template.uuid.clone().unwrap_or_else(Self::gen_uuid);
         let new_path = self.template_file_path(&uuid);
 
         self.write_template_file(&new_path, &template).await?;
@@ -2601,11 +2589,9 @@ impl NoteStore for GitStore {
         if let Some(ref hash) = file_hash_to_delete {
             let all_attachments = self.scan_all_attachments().await?;
             let still_referenced = all_attachments.iter().any(|a| &a.file_hash == hash);
-            if !still_referenced {
-                if let Some(fp) = file_path_to_delete {
-                    let full_path = self.attachments_dir().join(&fp);
-                    let _ = tokio::fs::remove_file(&full_path).await;
-                }
+            if !still_referenced && let Some(fp) = file_path_to_delete {
+                let full_path = self.attachments_dir().join(&fp);
+                let _ = tokio::fs::remove_file(&full_path).await;
             }
         }
 
@@ -2717,12 +2703,11 @@ impl TodoStore for GitStore {
             for path in &paths {
                 if let Ok(content) = tokio::fs::read_to_string(path).await {
                     let (yaml, _) = Self::split_frontmatter(&content);
-                    if let Some(y) = yaml {
-                        if let Ok(fm) = yaml_serde::from_str::<TodoFrontmatter>(&y) {
-                            if fm.tags.contains(&tag_id) {
-                                matching_ids.insert(fm.id);
-                            }
-                        }
+                    if let Some(y) = yaml
+                        && let Ok(fm) = yaml_serde::from_str::<TodoFrontmatter>(&y)
+                        && fm.tags.contains(&tag_id)
+                    {
+                        matching_ids.insert(fm.id);
                     }
                 }
             }
@@ -2807,7 +2792,7 @@ impl TodoStore for GitStore {
         }
         todo.update_time = Some(now);
 
-        let uuid = todo.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+        let uuid = todo.uuid.clone().unwrap_or_else(Self::gen_uuid);
         let list_name = self.get_todo_list_name(todo.list_id);
         let path = self.todo_file_path(&uuid, &list_name, false);
         self.write_todo_file(&path, &todo).await?;
@@ -2838,7 +2823,7 @@ impl TodoStore for GitStore {
         todo.update_time = Some(Utc::now().naive_local());
 
         let deleted = old_fm.deleted_at.is_some();
-        let uuid = todo.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+        let uuid = todo.uuid.clone().unwrap_or_else(Self::gen_uuid);
         let list_name = self.get_todo_list_name(todo.list_id);
         let new_path = self.todo_file_path(&uuid, &list_name, deleted);
 
@@ -2879,7 +2864,7 @@ impl TodoStore for GitStore {
         let mut todo = self.read_todo_file(&path).await?;
         todo.deleted_at = Some(Utc::now().naive_local());
 
-        let uuid = todo.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+        let uuid = todo.uuid.clone().unwrap_or_else(Self::gen_uuid);
         let list_name = self.get_todo_list_name(todo.list_id);
         let new_path = self.todo_file_path(&uuid, &list_name, true);
 
@@ -2902,7 +2887,7 @@ impl TodoStore for GitStore {
         todo.deleted_at = None;
         todo.update_time = Some(Utc::now().naive_local());
 
-        let uuid = todo.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+        let uuid = todo.uuid.clone().unwrap_or_else(Self::gen_uuid);
         let list_name = self.get_todo_list_name(todo.list_id);
         let new_path = self.todo_file_path(&uuid, &list_name, false);
 
@@ -2935,10 +2920,10 @@ impl TodoStore for GitStore {
                 if path.extension().map(|e| e == "md").unwrap_or(false) {
                     if let Ok(content) = tokio::fs::read_to_string(&path).await {
                         let (yaml, _) = Self::split_frontmatter(&content);
-                        if let Some(y) = yaml {
-                            if let Ok(fm) = yaml_serde::from_str::<TodoFrontmatter>(&y) {
-                                self.unindex_todo(fm.id);
-                            }
+                        if let Some(y) = yaml
+                            && let Ok(fm) = yaml_serde::from_str::<TodoFrontmatter>(&y)
+                        {
+                            self.unindex_todo(fm.id);
                         }
                     }
                     let _ = tokio::fs::remove_file(&path).await;
@@ -3049,7 +3034,7 @@ impl TodoStore for GitStore {
             {
                 let mut idx = self.todo_index.write().unwrap();
                 for path in idx.values_mut() {
-                    if let Some(rel) = path.strip_prefix(&old_dir_path).ok() {
+                    if let Ok(rel) = path.strip_prefix(&old_dir_path) {
                         *path = new_dir_path.join(rel);
                     }
                 }
@@ -3097,17 +3082,17 @@ impl TodoStore for GitStore {
         if let Ok(mut entries) = tokio::fs::read_dir(&dir_path).await {
             while let Ok(Some(entry)) = entries.next_entry().await {
                 let path = entry.path();
-                if path.extension().map(|e| e == "md").unwrap_or(false) {
-                    if let Ok(mut todo) = self.read_todo_file(&path).await {
-                        let uuid = todo.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
-                        // 移入 _unlisted
-                        todo.list_id = None;
-                        todo.update_time = Some(Utc::now().naive_local());
-                        let new_path = self.todo_file_path(&uuid, "", false);
-                        self.write_todo_file(&new_path, &todo).await?;
-                        self.index_todo(todo.id, new_path);
-                        let _ = tokio::fs::remove_file(&path).await;
-                    }
+                if path.extension().map(|e| e == "md").unwrap_or(false)
+                    && let Ok(mut todo) = self.read_todo_file(&path).await
+                {
+                    let uuid = todo.uuid.clone().unwrap_or_else(Self::gen_uuid);
+                    // 移入 _unlisted
+                    todo.list_id = None;
+                    todo.update_time = Some(Utc::now().naive_local());
+                    let new_path = self.todo_file_path(&uuid, "", false);
+                    self.write_todo_file(&new_path, &todo).await?;
+                    self.index_todo(todo.id, new_path);
+                    let _ = tokio::fs::remove_file(&path).await;
                 }
             }
         }
@@ -3211,7 +3196,7 @@ impl TodoStore for GitStore {
         for &id in ids {
             if let Some(path) = self.get_todo_path(id) {
                 let mut todo = self.read_todo_file(&path).await?;
-                let uuid = todo.uuid.clone().unwrap_or_else(|| Self::gen_uuid());
+                let uuid = todo.uuid.clone().unwrap_or_else(Self::gen_uuid);
                 todo.list_id = list_id;
                 todo.update_time = Some(Utc::now().naive_local());
 
@@ -3606,7 +3591,6 @@ mod tests {
             page_param: PageParam {
                 page_index: 1,
                 page_size: 2,
-                ..Default::default()
             },
             ..Default::default()
         };

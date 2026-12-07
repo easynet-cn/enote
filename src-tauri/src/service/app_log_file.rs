@@ -127,7 +127,7 @@ pub fn search_page(app_data_dir: &Path, param: &AppLogSearchParam) -> Result<Pag
         logs.retain(|l| l.create_time.is_some_and(|t| t <= end));
     }
     // 时间倒序
-    logs.sort_by(|a, b| b.create_time.cmp(&a.create_time));
+    logs.sort_by_key(|a| std::cmp::Reverse(a.create_time));
 
     let total = logs.len() as i64;
     let page: PageParam = param.page_param.clone();

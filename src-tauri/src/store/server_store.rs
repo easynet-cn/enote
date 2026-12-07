@@ -39,7 +39,6 @@ impl NoteStore for ServerStore {
                 page_param: PageParam {
                     page_index,
                     page_size: 200,
-                    ..Default::default()
                 },
                 ..Default::default()
             };

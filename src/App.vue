@@ -403,6 +403,9 @@ const switchToTodos = async (apply: () => void) => {
 const handleTodoView = async (view: TodoView) => {
   await switchToTodos(() => {
     todoStore.deleted = false
+    // 切换到智能视图（All/Today/Planned/Overdue）时清掉清单/标签过滤，
+    // 否则新建待办会继承残留的 activeListId 被错误归类。
+    todoStore.clearTodoFilters()
     todoStore.setView(view)
   })
 }
@@ -416,6 +419,7 @@ const handleTodoTrash = async () => {
 
 const handleTodoList = async (listId: number | null) => {
   await switchToTodos(() => {
+    // store 内部保证清单/标签互斥，避免两个过滤条件叠加导致查不到待办
     todoStore.setActiveList(listId)
   })
 }
@@ -429,6 +433,8 @@ const handleTodoTag = async (tagId: number | null) => {
 /** 底部工具条入口：直接打开待办（全部视图） */
 const openTodos = async () => {
   mainView.value = 'todos'
+  // 清掉残留的清单/标签过滤，确保「全部」视图看到所有待办
+  todoStore.clearTodoFilters()
   await todoStore.loadLists()
   await todoStore.loadTodos()
   await todoStore.loadStats()

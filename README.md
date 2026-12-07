@@ -1,5 +1,11 @@
 # ENote
 
+<!-- demo-assets:start -->
+![ENote demo: notes, todos and profile switching](doc/assets/enote-demo-en.gif)
+
+> [Watch the MP4](doc/assets/enote-demo-en.mp4) · [中文文档](README.zh-CN.md)
+<!-- demo-assets:end -->
+
 English | [中文](README.zh-CN.md)
 
 A cross-platform desktop note-taking application built with Tauri, supporting rich text editing and Markdown mode.

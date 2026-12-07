@@ -383,7 +383,7 @@ static TRAY_TOOLTIP_INITIALIZED: AtomicBool = AtomicBool::new(false);
 fn update_tray(app_handle: &AppHandle, state: &ScreenSaverState, tick: u64) {
     let tray_id = tauri::tray::TrayIconId::new("main");
     let Some(tray) = app_handle.tray_by_id(&tray_id) else {
-        if tick % 60 == 0 {
+        if tick.is_multiple_of(60) {
             warn!("Tray icon 'main' not found (tick={})", tick);
         }
         return;
@@ -419,7 +419,7 @@ fn update_tray(app_handle: &AppHandle, state: &ScreenSaverState, tick: u64) {
                 info!("Tray tooltip first set successfully: {}", tooltip);
             }
             // 每 60 秒记录一次，确认 tooltip 正在持续更新
-            if tick % 60 == 0 {
+            if tick.is_multiple_of(60) {
                 info!("Tray tooltip update confirmed (tick={}): {}", tick, tooltip);
             }
         }

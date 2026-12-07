@@ -128,6 +128,8 @@ pub async fn get_profile(
 /// 前端传入 camelCase，转为 kebab-case 后反序列化为 ProfileConfig 并写入 YAML。
 /// 同时处理 Keychain 中的密码、加密密钥和服务器认证信息存储。
 #[tauri::command]
+// 参数需与前端 invoke('save_profile_config') 的键值逐项对应，不能合并为结构体
+#[allow(clippy::too_many_arguments)]
 pub async fn save_profile_config(
     app_state: tauri::State<'_, Arc<AppState>>,
     profile_id: String,
@@ -175,7 +177,8 @@ pub async fn save_profile_config(
     if let Some(secret) = server_client_secret
         && !secret.is_empty()
     {
-        service::keychain::set_server_client_secret(&profile_id, &secret).map_err(AppError::from)?;
+        service::keychain::set_server_client_secret(&profile_id, &secret)
+            .map_err(AppError::from)?;
     }
 
     // 保存 Git HTTPS 密码/访问令牌到 Keychain
@@ -384,16 +387,12 @@ pub async fn reconnect_profile(
     }
 
     // Git 远程同步在 profile_switch_lock 释放后 fire-and-forget，不阻塞 UI
-    if let Some((sync_path, sync_remote)) = bundle.git_sync {
-        if !sync_remote.url.is_empty() {
-            tauri::async_runtime::spawn_blocking(move || {
-                crate::store::git_remote::ensure_and_sync(
-                    &sync_path,
-                    &sync_remote,
-                    Some(&app_handle),
-                )
-            });
-        }
+    if let Some((sync_path, sync_remote)) = bundle.git_sync
+        && !sync_remote.url.is_empty()
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::store::git_remote::ensure_and_sync(&sync_path, &sync_remote, Some(&app_handle))
+        });
     }
 
     // 公共状态更新

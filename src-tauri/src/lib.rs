@@ -343,6 +343,17 @@ fn auto_create_mobile_profile(
     Ok(())
 }
 
+/// 正常模式初始化结果：配置、数据库连接、profile、密钥、后端及两种 store
+type NormalModeSetup = (
+    config::Configuration,
+    Option<sea_orm::DatabaseConnection>,
+    String,
+    Option<String>,
+    config::ProfileBackend,
+    Option<std::sync::Arc<dyn crate::store::NoteStore>>,
+    Option<std::sync::Arc<dyn crate::store::TodoStore>>,
+);
+
 /// 正常模式启动：连接数据库并初始化完整应用状态
 async fn setup_normal_mode(
     app: &mut tauri::App,
@@ -359,15 +370,7 @@ async fn setup_normal_mode(
         backend,
         note_store,
         todo_store,
-    ): (
-        config::Configuration,
-        Option<sea_orm::DatabaseConnection>,
-        String,
-        Option<String>,
-        config::ProfileBackend,
-        Option<std::sync::Arc<dyn crate::store::NoteStore>>,
-        Option<std::sync::Arc<dyn crate::store::TodoStore>>,
-    ) = if let Some(ref _config_path) = config_path {
+    ): NormalModeSetup = if let Some(ref _config_path) = config_path {
         // 兼容旧模式：使用 application.yml
         let configuration = match config::Configuration::new(&handle, config_path.as_deref()) {
             Ok(config) => config,
@@ -478,7 +481,10 @@ async fn setup_normal_mode(
                     } else if profile_config.is_git_backend() {
                         // 既有 i18n 只有 git.unavailable 词条（Git CLI 缺失场景），
                         // 其他 Git 错误也复用它，保持与重构前一致。
-                        (t_simple("git.unavailable.message"), t_simple("git.unavailable.title"))
+                        (
+                            t_simple("git.unavailable.message"),
+                            t_simple("git.unavailable.title"),
+                        )
                     } else {
                         (
                             t("database.connection.failed.message", &[&error_msg]),
@@ -498,22 +504,22 @@ async fn setup_normal_mode(
             };
 
             // Git 启动同步：失败仅告警，不阻塞启动（保留原有行为）
-            if let Some((sync_path, sync_remote)) = &bundle.git_sync {
-                if !sync_remote.url.is_empty() {
-                    let sync_remote = sync_remote.clone();
-                    let sync_path = sync_path.clone();
-                    let sync_handle = handle.clone();
-                    let sync_result = tauri::async_runtime::spawn_blocking(move || {
-                        crate::store::git_remote::ensure_and_sync(
-                            &sync_path,
-                            &sync_remote,
-                            Some(&sync_handle),
-                        )
-                    })
-                    .await;
-                    if let Ok(Err(e)) = sync_result {
-                        warn!("Git 启动同步失败（{}）：{}", e.code, e.message);
-                    }
+            if let Some((sync_path, sync_remote)) = &bundle.git_sync
+                && !sync_remote.url.is_empty()
+            {
+                let sync_remote = sync_remote.clone();
+                let sync_path = sync_path.clone();
+                let sync_handle = handle.clone();
+                let sync_result = tauri::async_runtime::spawn_blocking(move || {
+                    crate::store::git_remote::ensure_and_sync(
+                        &sync_path,
+                        &sync_remote,
+                        Some(&sync_handle),
+                    )
+                })
+                .await;
+                if let Ok(Err(e)) = sync_result {
+                    warn!("Git 启动同步失败（{}）：{}", e.code, e.message);
                 }
             }
 

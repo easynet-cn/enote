@@ -203,12 +203,21 @@ export const useTodoStore = defineStore('todos', () => {
     view.value = next
   }
 
+  /** 清单与标签过滤互斥：选一个必须清掉另一个，否则两个条件叠加会查不到待办 */
   const setActiveTag = (id: number | null) => {
+    if (id !== null) activeListId.value = null
     activeTagId.value = id
   }
 
   const setActiveList = (id: number | null) => {
+    if (id !== null) activeTagId.value = null
     activeListId.value = id
+  }
+
+  /** 清空清单与标签过滤，回到「全部」视图语义 */
+  const clearTodoFilters = () => {
+    activeListId.value = null
+    activeTagId.value = null
   }
 
   const setActiveTodo = (id: number | null) => {
@@ -248,6 +257,7 @@ export const useTodoStore = defineStore('todos', () => {
     setView,
     setActiveList,
     setActiveTag,
+    clearTodoFilters,
     setActiveTodo,
   }
 })

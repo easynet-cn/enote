@@ -43,7 +43,13 @@ fn build_todo_query(
 
     // 标签过滤（ID 列表由调用方从 todo_tags 关联表查出，避免子查询的跨库差异）
     if let Some(ids) = tag_todo_ids {
-        query = query.filter(entity::todo::Column::Id.is_in(ids));
+        if ids.is_empty() {
+            // 明确指定了标签但该标签下没有待办：结果应为空。
+            // 用显式恒假条件，避免 is_in([]) 生成不直观的 `? = ?`（三库均支持 1 = 0）。
+            query = query.filter(Expr::cust("1 = 0"));
+        } else {
+            query = query.filter(entity::todo::Column::Id.is_in(ids));
+        }
     }
 
     // 软删除过滤：默认只查未删除，deleted = true 时只查回收站
@@ -144,23 +150,30 @@ fn build_todo_query(
 ///
 /// # 返回
 /// 符合条件的待办列表
+/// 判断标签过滤参数是否代表“不过滤”。
+///
+/// `None` 表示调用方未指定标签；`Some(0)` 是项目约定的哨兵值
+/// （见 `NoteSearchParam::tag_id` 注释），两者都不应产生 SQL 过滤条件。
+fn is_no_tag_filter(tag_id: Option<i64>) -> bool {
+    matches!(tag_id, None | Some(0))
+}
+
 /// 解析标签过滤对应的待办 ID 列表
 async fn resolve_tag_todo_ids(
     db: &DatabaseConnection,
     tag_id: Option<i64>,
 ) -> Result<Option<Vec<i64>>> {
-    match tag_id {
-        Some(tag_id) => {
-            let rows = entity::todo_tags::Entity::find()
-                .filter(entity::todo_tags::Column::TagId.eq(tag_id))
-                .all(db)
-                .await?;
-            Ok(Some(
-                rows.into_iter().map(|r| r.todo_id).collect::<Vec<i64>>(),
-            ))
-        }
-        None => Ok(None),
+    if is_no_tag_filter(tag_id) {
+        return Ok(None);
     }
+    let tag_id = tag_id.unwrap_or_default();
+    let rows = entity::todo_tags::Entity::find()
+        .filter(entity::todo_tags::Column::TagId.eq(tag_id))
+        .all(db)
+        .await?;
+    Ok(Some(
+        rows.into_iter().map(|r| r.todo_id).collect::<Vec<i64>>(),
+    ))
 }
 
 /// 查询待办列表（不分页，返回全部匹配项）
@@ -332,19 +345,18 @@ pub async fn toggle_complete(db: &DatabaseConnection, id: i64) -> Result<Option<
 
     // 重复任务：完成时顺延而非真正完成
     let mut next_due: Option<NaiveDateTime> = None;
-    if new_completed == 1 && existing.recurrence_type > 0 {
-        if let Some(due) = existing.due_date {
-            if let Some(next) =
-                next_due_date(due, existing.recurrence_type, existing.recurrence_interval)
-            {
-                let within_end = match existing.recurrence_end_date {
-                    Some(end) => next <= end,
-                    None => true,
-                };
-                if within_end {
-                    next_due = Some(next);
-                }
-            }
+    if new_completed == 1
+        && existing.recurrence_type > 0
+        && let Some(due) = existing.due_date
+        && let Some(next) =
+            next_due_date(due, existing.recurrence_type, existing.recurrence_interval)
+    {
+        let within_end = match existing.recurrence_end_date {
+            Some(end) => next <= end,
+            None => true,
+        };
+        if within_end {
+            next_due = Some(next);
         }
     }
 
@@ -778,4 +790,17 @@ pub async fn stats(db: &DatabaseConnection) -> Result<TodoStats> {
         overdue_count,
         completion_rate,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_no_tag_filter;
+
+    #[test]
+    fn none_and_zero_mean_no_tag_filter() {
+        assert!(is_no_tag_filter(None));
+        assert!(is_no_tag_filter(Some(0)));
+        assert!(!is_no_tag_filter(Some(1)));
+        assert!(!is_no_tag_filter(Some(-1)));
+    }
 }
