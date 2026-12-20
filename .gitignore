@@ -40,6 +40,7 @@ src-tauri/gen/android/key.properties
 # 日志和临时文件
 *.log
 *.tmp
+*.miora
 
 # README 动态演示原始录屏（最终素材在 doc/assets/）
 .demo-raw/
