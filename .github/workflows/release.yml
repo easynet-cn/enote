@@ -16,12 +16,16 @@ jobs:
         include:
           - platform: macos-15
             args: '--target aarch64-apple-darwin'
+            target: aarch64-apple-darwin
           - platform: macos-15
             args: '--target x86_64-apple-darwin'
+            target: x86_64-apple-darwin
           - platform: ubuntu-24.04
             args: ''
+            target: x86_64-unknown-linux-gnu
           - platform: windows-latest
             args: ''
+            target: x86_64-pc-windows-msvc
 
     runs-on: ${{ matrix.platform }}
 
@@ -41,7 +45,7 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-15' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.target }}
 
       - name: Cache Rust dependencies
         uses: swatinem/rust-cache@v2
@@ -62,6 +66,20 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install
 
+      - name: Build MCP server binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release -p enote-mcp --target "${{ matrix.target }}"
+          mkdir -p mcp-dist
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp "target/${{ matrix.target }}/release/enote-mcp.exe" "mcp-dist/enote-mcp-${{ matrix.target }}.exe"
+            7z a "enote-mcp-${{ matrix.target }}.zip" ./mcp-dist/enote-mcp-${{ matrix.target }}.exe
+          else
+            cp "target/${{ matrix.target }}/release/enote-mcp" "mcp-dist/enote-mcp-${{ matrix.target }}"
+            tar -czf "enote-mcp-${{ matrix.target }}.tar.gz" -C mcp-dist "enote-mcp-${{ matrix.target }}"
+          fi
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0
         env:
@@ -76,3 +94,16 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
           updaterJsonPreferNsis: true
+
+      - name: Upload MCP binary to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            asset="enote-mcp-${{ matrix.target }}.zip"
+          else
+            asset="enote-mcp-${{ matrix.target }}.tar.gz"
+          fi
+          gh release upload "${{ github.ref_name }}" "$asset" --clobber
