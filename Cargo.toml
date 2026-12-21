@@ -3,7 +3,7 @@ members = ["src-tauri", "crates/enote-mcp"]
 resolver = "2"
 
 [workspace.package]
-version = "1.4.1"
+version = "1.4.2"
 edition = "2024"
 authors = ["124244236@qq.com"]
 
@@ -31,7 +31,7 @@ sea-orm = { version = "2.0", features = ["sqlx-sqlite", "runtime-tokio"] }
 sea-orm-migration = { version = "2.0", features = ["runtime-tokio", "sqlx-sqlite"] }
 
 # Async
-tokio = { version = "1.54", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "io-util", "fs"] }
+tokio = { version = "1.55", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "io-util", "fs"] }
 async-trait = "0.1"
 
 # Error handling
@@ -73,7 +73,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "mul
 opendal = { version = "0.59", features = ["services-s3", "services-oss", "services-cos", "services-webdav"] }
 
 # MCP
-rmcp = { version = "3.10", features = ["server", "transport-io"] }
+rmcp = { version = "3.16", features = ["server", "transport-io"] }
 schemars = "1.2"
 
 [profile.dev]
