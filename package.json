@@ -21,7 +21,7 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "@lucide/vue": "^1.94.0",
+    "@lucide/vue": "^1.96.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-fs": "^2.8.0",
@@ -54,17 +54,17 @@
     "@tiptap/pm": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
     "@tiptap/vue-3": "^3.35.3",
-    "diff": "^9.0.0",
+    "diff": "^10.0.1",
     "dompurify": "^3.5.2",
     "jszip": "^3.10.2",
     "katex": "^0.19.1",
     "lowlight": "^3.3.0",
-    "marked": "^18.4.2",
+    "marked": "^18.4.4",
     "pinia": "^4.1.1",
     "sortablejs": "^1.15.7",
     "tiptap-markdown": "^0.9.0",
     "vue": "^3.5.48",
-    "vue-i18n": "^11.5.2"
+    "vue-i18n": "^11.5.3"
   },
   "lint-staged": {
     "src/**/*.{ts,vue}": [
@@ -86,7 +86,7 @@
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
     "eslint": "^10.17.0",
-    "eslint-plugin-vue": "^10.13.0",
+    "eslint-plugin-vue": "^10.14.0",
     "husky": "^9.1.7",
     "jsdom": "^31.3.0",
     "lint-staged": "^17.7.1",

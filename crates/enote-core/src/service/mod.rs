@@ -112,11 +112,6 @@ pub mod keychain;
 /// 管理多数据库配置的 CRUD 和切换
 pub mod profile;
 
-/// 跨 Profile 同步服务模块
-///
-/// 通过 service 层实现跨数据库同步，保证加密和历史记录一致性
-pub mod sync;
-
 /// 同步日志服务模块
 ///
 /// 管理同步记录和明细的 CRUD 操作
@@ -126,12 +121,6 @@ pub mod sync_log;
 ///
 /// 通过 HTTP API 连接远程 ENote 服务器
 pub mod enote_server;
-
-/// 屏保服务模块
-///
-/// 提供护眼屏保的计时器管理，包括空闲倒计时、屏保持续倒计时、
-/// 暂停/继续/重置/退出屏保等功能
-pub mod screen_saver;
 
 /// 待办服务模块
 ///

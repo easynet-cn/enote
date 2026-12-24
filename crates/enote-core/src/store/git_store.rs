@@ -44,14 +44,13 @@ use std::time::Duration;
 use chrono::{Local, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tauri::AppHandle;
 use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::model::*;
 use crate::service::crypto;
+use crate::store::git_remote::{self, EventSink, GitRemoteConfig};
 
-use super::git_remote::{self, GitRemoteConfig};
 use super::{NoteStore, TodoStore};
 
 /// 去抖推送线程的等待时长（窗口内的多次提交合并为一次推送）
@@ -311,8 +310,8 @@ pub struct GitStore {
     next_attachment_id: StdRwLock<i64>,
     /// 远程仓库配置（None 或 url 为空表示纯本地模式）
     remote: Option<GitRemoteConfig>,
-    /// Tauri 句柄，用于向前端推送同步结果事件
-    app_handle: Option<AppHandle>,
+    /// 事件发送器，用于向前端推送同步结果事件
+    event_sink: Option<Arc<dyn EventSink>>,
     /// 去抖推送线程的共享状态（仅远程模式下存在）
     push_channel: Option<Arc<(Mutex<PushState>, Condvar)>>,
 }
@@ -321,7 +320,7 @@ pub struct GitStore {
 fn push_loop(
     repo_path: PathBuf,
     remote: GitRemoteConfig,
-    app_handle: Option<AppHandle>,
+    event_sink: Option<Arc<dyn EventSink>>,
     channel: Arc<(Mutex<PushState>, Condvar)>,
 ) {
     let (lock, cvar) = &*channel;
@@ -342,7 +341,7 @@ fn push_loop(
         drop(state);
 
         // 实际同步在锁外执行（sync_after_commit 内部自行获取 git 操作锁）
-        git_remote::sync_after_commit(&repo_path, &remote, app_handle.as_ref());
+        git_remote::sync_after_commit(&repo_path, &remote, event_sink.as_deref());
     }
 }
 
@@ -362,7 +361,7 @@ impl GitStore {
             next_link_id: StdRwLock::new(0),
             next_attachment_id: StdRwLock::new(0),
             remote: None,
-            app_handle: None,
+            event_sink: None,
             push_channel: None,
         };
 
@@ -384,9 +383,9 @@ impl GitStore {
     pub fn with_remote(
         mut self,
         remote: Option<GitRemoteConfig>,
-        app_handle: Option<AppHandle>,
+        event_sink: Option<Arc<dyn EventSink>>,
     ) -> Self {
-        self.app_handle = app_handle.clone();
+        self.event_sink = event_sink.clone();
         if let Some(config) = remote.filter(|c| !c.url.is_empty()) {
             let channel = Arc::new((
                 Mutex::new(PushState {
@@ -397,11 +396,11 @@ impl GitStore {
             ));
             let thread_channel = channel.clone();
             let repo_path = self.repo_path.clone();
-            let thread_handle = app_handle;
+            let thread_sink = event_sink;
             let thread_config = config.clone();
             std::thread::Builder::new()
                 .name("git-push".to_string())
-                .spawn(move || push_loop(repo_path, thread_config, thread_handle, thread_channel))
+                .spawn(move || push_loop(repo_path, thread_config, thread_sink, thread_channel))
                 .ok();
             self.remote = Some(config);
             self.push_channel = Some(channel);

@@ -1,0 +1,66 @@
+[package]
+name = "enote-core"
+description = "ENote 核心业务逻辑（无 GUI 依赖）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[features]
+# 数据库驱动 + Keychain：桌面端启用，独立 MCP 进程仅使用 SQLite
+db-full = [
+  "dep:keyring",
+  "sea-orm/sqlx-mysql",
+  "sea-orm/sqlx-postgres",
+  "sea-orm-migration/sqlx-mysql",
+  "sea-orm-migration/sqlx-postgres",
+]
+
+[dependencies]
+# Serde
+serde.workspace = true
+serde_json.workspace = true
+serde_with.workspace = true
+yaml_serde.workspace = true
+
+# Database（基础仅 SQLite，MySQL/PG 由 db-full 启用）
+sea-orm.workspace = true
+sea-orm-migration.workspace = true
+
+# Async
+tokio.workspace = true
+async-trait.workspace = true
+
+# Error handling
+anyhow.workspace = true
+thiserror.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Optional (db-full)
+keyring = { workspace = true, optional = true }
+
+# Crypto
+aes-gcm.workspace = true
+argon2.workspace = true
+sha2.workspace = true
+rand.workspace = true
+base64.workspace = true
+
+# Data formats
+rust_xlsxwriter.workspace = true
+calamine.workspace = true
+csv.workspace = true
+zip.workspace = true
+
+# HTTP Client
+reqwest.workspace = true
+
+# Cloud Storage
+opendal.workspace = true
+
+# Utilities
+chrono.workspace = true
+uuid.workspace = true
+sys-locale.workspace = true

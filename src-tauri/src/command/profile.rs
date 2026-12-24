@@ -351,7 +351,7 @@ pub async fn reconnect_profile(
         &app_state.app_data_dir,
         &profile_id,
         &profile_config,
-        Some(app_handle.clone()),
+        Some(Arc::new(crate::TauriEventSink(app_handle.clone()))),
         crate::store::factory::CredentialPolicy::Keychain,
     )
     .await?;
@@ -391,7 +391,8 @@ pub async fn reconnect_profile(
         && !sync_remote.url.is_empty()
     {
         tauri::async_runtime::spawn_blocking(move || {
-            crate::store::git_remote::ensure_and_sync(&sync_path, &sync_remote, Some(&app_handle))
+            let sink = crate::TauriEventSink(app_handle);
+            crate::store::git_remote::ensure_and_sync(&sync_path, &sync_remote, Some(&sink))
         });
     }
 

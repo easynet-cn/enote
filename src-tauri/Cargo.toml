@@ -3,6 +3,7 @@ name = "enote"
 description = "个人笔记"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 
 [lib]
@@ -16,20 +17,16 @@ tauri-build.workspace = true
 default = ["desktop"]
 desktop = [
   "tauri/tray-icon",
-  "dep:keyring",
   "dep:clap",
   "db-full",
 ]
-# 数据库驱动 + Keychain（独立于桌面 UI 功能，debug 构建也需要）
-db-full = [
-  "dep:keyring",
-  "sea-orm/sqlx-mysql",
-  "sea-orm/sqlx-postgres",
-  "sea-orm-migration/sqlx-mysql",
-  "sea-orm-migration/sqlx-postgres",
-]
+# 透传给 enote-core：数据库驱动 + Keychain（独立于桌面 UI 功能，debug 构建也需要）
+db-full = ["enote-core/db-full"]
 
 [dependencies]
+# 核心业务逻辑（无 GUI 依赖）
+enote-core = { path = "../crates/enote-core" }
+
 # Tauri
 tauri.workspace = true
 tauri-plugin-fs.workspace = true
@@ -39,11 +36,11 @@ tauri-plugin-dialog.workspace = true
 tauri-plugin-updater.workspace = true
 tauri-plugin-process.workspace = true
 tauri-plugin-notification.workspace = true
+tauri-plugin-os.workspace = true
 
 # Serde
 serde.workspace = true
 serde_json.workspace = true
-serde_with.workspace = true
 yaml_serde.workspace = true
 
 # Database
@@ -52,11 +49,9 @@ sea-orm-migration.workspace = true
 
 # Async
 tokio.workspace = true
-async-trait.workspace = true
 
 # Error handling
 anyhow.workspace = true
-thiserror.workspace = true
 
 # Logging
 tracing.workspace = true
@@ -65,30 +60,6 @@ tracing-appender.workspace = true
 
 # Desktop-only (optional)
 clap = { workspace = true, optional = true }
-keyring = { workspace = true, optional = true }
-
-# Crypto
-aes-gcm.workspace = true
-argon2.workspace = true
-sha2.workspace = true
-rand.workspace = true
-base64.workspace = true
-
-# Data formats
-rust_xlsxwriter.workspace = true
-calamine.workspace = true
-csv.workspace = true
-zip.workspace = true
-
-# HTTP Client
-reqwest.workspace = true
-
-# Cloud Storage
-opendal.workspace = true
 
 # Utilities
 chrono.workspace = true
-config.workspace = true
-uuid.workspace = true
-sys-locale.workspace = true
-tauri-plugin-os.workspace = true

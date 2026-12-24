@@ -133,13 +133,13 @@ When the application is locked, a full-screen semi-transparent overlay is displa
 
 ### 14.8 MCP Settings
 
-MCP (Model Context Protocol) is an AI tool integration feature that allows AI clients such as Claude Desktop and Claude Code to operate on note data through a standard protocol. MCP functionality is disabled by default and must be manually enabled in the settings.
+MCP (Model Context Protocol) is an AI tool integration feature that allows AI clients such as Claude Desktop and Claude Code to operate on notes and todos through a standard protocol. MCP functionality is disabled by default and must be manually enabled in the settings.
 
-In the "MCP (AI Tool Integration)" area of the settings dialog, the following options can be configured:
+In the "MCP (AI Tool Integration)" area of the settings dialog, the following options can be configured (19 tools in total: 10 note tools and 9 todo tools):
 
 | Option | Description |
 |--------|-------------|
-| **Enable MCP** | Master switch controlling whether AI tools can operate on notes via the MCP protocol |
+| **Enable MCP** | Master switch controlling whether AI tools can operate on notes and todos via the MCP protocol |
 | **Search Notes** | Allow AI tools to search note content |
 | **Get Note Details** | Allow AI tools to read full note content |
 | **Create Note** | Allow AI tools to create new notes |
@@ -150,6 +150,15 @@ In the "MCP (AI Tool Integration)" area of the settings dialog, the following op
 | **List Tags** | Allow AI tools to view the tag list |
 | **Create Tag** | Allow AI tools to create new tags |
 | **Note Statistics** | Allow AI tools to get note count statistics |
+| **Search Todos** | Allow AI tools to search todo items |
+| **Get Todo** | Allow AI tools to read full todo details |
+| **Create Todo** | Allow AI tools to create new todos |
+| **Update Todo** | Allow AI tools to modify existing todos |
+| **Toggle Completion** | Allow AI tools to toggle a todo's completion status |
+| **Delete Todo** | Allow AI tools to delete todos (move to trash) |
+| **List Todo Lists** | Allow AI tools to view todo lists |
+| **Create Todo List** | Allow AI tools to create new todo lists |
+| **Todo Statistics** | Allow AI tools to get todo statistics |
 
 After enabling the master switch, expand the individual tool switch list to precisely control the availability of each MCP tool. Settings take effect in real time without requiring an MCP Server restart.
 

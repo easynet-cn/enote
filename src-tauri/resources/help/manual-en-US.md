@@ -1223,13 +1223,13 @@ When the application is locked, a full-screen semi-transparent overlay is displa
 
 ### 14.8 MCP Settings
 
-MCP (Model Context Protocol) is an AI tool integration feature that allows AI clients such as Claude Desktop and Claude Code to operate on note data through a standard protocol. MCP functionality is disabled by default and must be manually enabled in the settings.
+MCP (Model Context Protocol) is an AI tool integration feature that allows AI clients such as Claude Desktop and Claude Code to operate on notes and todos through a standard protocol. MCP functionality is disabled by default and must be manually enabled in the settings.
 
-In the "MCP (AI Tool Integration)" area of the settings dialog, the following options can be configured:
+In the "MCP (AI Tool Integration)" area of the settings dialog, the following options can be configured (19 tools in total: 10 note tools and 9 todo tools):
 
 | Option | Description |
 |--------|-------------|
-| **Enable MCP** | Master switch controlling whether AI tools can operate on notes via the MCP protocol |
+| **Enable MCP** | Master switch controlling whether AI tools can operate on notes and todos via the MCP protocol |
 | **Search Notes** | Allow AI tools to search note content |
 | **Get Note Details** | Allow AI tools to read full note content |
 | **Create Note** | Allow AI tools to create new notes |
@@ -1240,6 +1240,15 @@ In the "MCP (AI Tool Integration)" area of the settings dialog, the following op
 | **List Tags** | Allow AI tools to view the tag list |
 | **Create Tag** | Allow AI tools to create new tags |
 | **Note Statistics** | Allow AI tools to get note count statistics |
+| **Search Todos** | Allow AI tools to search todo items |
+| **Get Todo** | Allow AI tools to read full todo details |
+| **Create Todo** | Allow AI tools to create new todos |
+| **Update Todo** | Allow AI tools to modify existing todos |
+| **Toggle Completion** | Allow AI tools to toggle a todo's completion status |
+| **Delete Todo** | Allow AI tools to delete todos (move to trash) |
+| **List Todo Lists** | Allow AI tools to view todo lists |
+| **Create Todo List** | Allow AI tools to create new todo lists |
+| **Todo Statistics** | Allow AI tools to get todo statistics |
 
 After enabling the master switch, expand the individual tool switch list to precisely control the availability of each MCP tool. Settings take effect in real time without requiring an MCP Server restart.
 
@@ -1616,11 +1625,13 @@ All write operations performed through MCP are recorded in the note history and 
 
 ### 20.2 Configuration and Activation
 
-Enabling MCP functionality requires two steps:
+The MCP Server is a standalone binary launched on demand by the AI client over Standard Input/Output (STDIO); the ENote desktop window does not need to be running.
 
-**Step 1: Enable in Configuration File**
+**Step 1: Enable the MCP Master Switch**
 
-Enable MCP in the `application.yml` configuration file:
+Turn on "Enable MCP" in ENote's settings panel (Section [14.8 MCP Settings](#148-mcp-settings)). The setting is stored per profile and takes effect immediately.
+
+If you use the legacy `application.yml` single-database mode instead, enable MCP in that file:
 
 ```yaml
 # MCP Server Configuration
@@ -1630,33 +1641,36 @@ mcp:
 
 **Step 2: Build MCP Server**
 
+From the project root, run:
+
 ```bash
-cd src-tauri
-cargo build --release --bin enote-mcp
+cargo build --release -p enote-mcp
 ```
 
-After building, the `enote-mcp` executable is generated in the `target/release/` directory.
+After building, the `enote-mcp` executable is generated in the `target/release/` directory (you can also download the standalone artifact for your platform from GitHub Releases).
 
 **Step 3: Configure AI Client**
 
-Using Claude Desktop as an example, add the following to `claude_desktop_config.json`:
+Using Claude Desktop as an example, add the following to `claude_desktop_config.json` (Profile mode, recommended):
 
 ```json
 {
   "mcpServers": {
     "enote": {
       "command": "/path/to/enote-mcp",
-      "args": ["--config", "/path/to/application.yml"]
+      "args": ["--profile", "local-notes"]
     }
   }
 }
 ```
 
-The configuration for Claude Code is similar; configure the MCP Server in `.claude/settings.json`.
+`--profile` selects the profile ID to connect to; when omitted, the profile marked active in `profiles.yml` is used. For the legacy `application.yml` single-database mode, use `["--config", "/path/to/application.yml"]` instead; `--profile` and `--config` are mutually exclusive.
+
+The configuration for Claude Code is similar (`.claude/settings.json`); STDIO-capable clients such as Cherry Studio can use the same `command` and `args`.
 
 **Step 4: Fine-Grained Control in Settings Panel**
 
-In ENote's settings panel (Section 14.5), enable the MCP master switch and turn on/off individual tools as needed.
+Turn individual MCP tools on or off in ENote's settings panel as needed. Changes take effect immediately without restarting the MCP Server.
 
 ### 20.3 Available Tools
 

@@ -3,6 +3,7 @@ name = "enote-mcp"
 description = "ENote MCP Server - AI 工具集成"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 
 [[bin]]
@@ -10,7 +11,7 @@ name = "enote-mcp"
 path = "src/main.rs"
 
 [dependencies]
-enote_lib = { path = "../../src-tauri", package = "enote" }
+enote-core = { path = "../enote-core" }
 
 # MCP
 rmcp.workspace = true
@@ -18,7 +19,6 @@ schemars.workspace = true
 
 # Serde
 serde.workspace = true
-serde_json.workspace = true
 
 # Database
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio"] }

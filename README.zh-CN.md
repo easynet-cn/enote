@@ -144,18 +144,16 @@ enote/
 │   ├── i18n/                   # 国际化（中/英）
 │   ├── types/                  # TypeScript 类型定义
 │   └── App.vue                 # 应用根组件
-├── src-tauri/                  # Tauri 后端源码
+├── src-tauri/                  # Tauri 桌面外壳（IPC 命令、插件、托盘/菜单）
 │   └── src/
-│       ├── command.rs          # IPC 命令处理
-│       ├── service/            # 业务逻辑层（20 个服务）
-│       ├── entity/             # 数据库实体（13 个）
-│       ├── migration/          # 数据库迁移（25 个）
-│       ├── config.rs           # 配置管理
-│       ├── error.rs            # 错误处理
-│       ├── model.rs            # 数据传输对象
-│       └── i18n.rs             # 后端国际化
+│       ├── command/            # IPC 命令处理
+│       ├── service/            # 仅外壳使用的服务（屏保、同步）
+│       ├── lib.rs              # 门面层，复导出 enote-core
+│       └── main.rs             # 桌面端入口
 ├── crates/
-│   └── enote-mcp/              # MCP 服务器（独立二进制）
+│   ├── enote-core/             # 纯 Rust 核心逻辑（无 GUI 依赖）
+│   │   └── src/                # config、entity、migration、model、service、store、util
+│   └── enote-mcp/              # MCP 服务器（独立二进制，无 Tauri 依赖）
 └── doc/                        # 文档和配置示例
 ```
 
@@ -184,7 +182,7 @@ enote/
 
 - Node.js 18+
 - pnpm 10+
-- Rust 1.85+（Edition 2024）
+- Rust 1.95+（Edition 2024，MSRV 声明于 `Cargo.toml`）
 - Tauri CLI
 
 ### 安装依赖

@@ -15,9 +15,9 @@
 
 mod database_store;
 pub mod factory;
-pub(crate) mod git_remote;
+pub mod git_remote;
 mod git_store;
-pub(crate) mod git_sync;
+pub mod git_sync;
 mod server_store;
 
 pub use database_store::DatabaseStore;

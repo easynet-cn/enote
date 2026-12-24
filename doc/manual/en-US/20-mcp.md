@@ -15,11 +15,13 @@ All write operations performed through MCP are recorded in the note history and 
 
 ### 20.2 Configuration and Activation
 
-Enabling MCP functionality requires two steps:
+The MCP Server is a standalone binary launched on demand by the AI client over Standard Input/Output (STDIO); the ENote desktop window does not need to be running.
 
-**Step 1: Enable in Configuration File**
+**Step 1: Enable the MCP Master Switch**
 
-Enable MCP in the `application.yml` configuration file:
+Turn on "Enable MCP" in ENote's settings panel (Section [14.8 MCP Settings](14-settings.md#148-mcp-settings)). The setting is stored per profile and takes effect immediately.
+
+If you use the legacy `application.yml` single-database mode instead, enable MCP in that file:
 
 ```yaml
 # MCP Server Configuration
@@ -29,33 +31,36 @@ mcp:
 
 **Step 2: Build MCP Server**
 
+From the project root, run:
+
 ```bash
-cd src-tauri
-cargo build --release --bin enote-mcp
+cargo build --release -p enote-mcp
 ```
 
-After building, the `enote-mcp` executable is generated in the `target/release/` directory.
+After building, the `enote-mcp` executable is generated in the `target/release/` directory (you can also download the standalone artifact for your platform from GitHub Releases).
 
 **Step 3: Configure AI Client**
 
-Using Claude Desktop as an example, add the following to `claude_desktop_config.json`:
+Using Claude Desktop as an example, add the following to `claude_desktop_config.json` (Profile mode, recommended):
 
 ```json
 {
   "mcpServers": {
     "enote": {
       "command": "/path/to/enote-mcp",
-      "args": ["--config", "/path/to/application.yml"]
+      "args": ["--profile", "local-notes"]
     }
   }
 }
 ```
 
-The configuration for Claude Code is similar; configure the MCP Server in `.claude/settings.json`.
+`--profile` selects the profile ID to connect to; when omitted, the profile marked active in `profiles.yml` is used. For the legacy `application.yml` single-database mode, use `["--config", "/path/to/application.yml"]` instead; `--profile` and `--config` are mutually exclusive.
+
+The configuration for Claude Code is similar (`.claude/settings.json`); STDIO-capable clients such as Cherry Studio can use the same `command` and `args`.
 
 **Step 4: Fine-Grained Control in Settings Panel**
 
-In ENote's settings panel (Section 14.5), enable the MCP master switch and turn on/off individual tools as needed.
+Turn individual MCP tools on or off in ENote's settings panel as needed. Changes take effect immediately without restarting the MCP Server.
 
 ### 20.3 Available Tools
 

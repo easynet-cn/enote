@@ -15,11 +15,13 @@ MCP（Model Context Protocol，模型上下文协议）是 Anthropic 提出的�
 
 ### 20.2 配置与启用
 
-MCP 功能的启用需要两个步骤：
+MCP Server 是独立二进制，由 AI 客户端通过标准输入/输出（STDIO）按需拉起，无需启动 ENote 桌面窗口。启用分为以下几个步骤：
 
-**步骤一：配置文件启用**
+**步骤一：启用 MCP 总开关**
 
-在 `application.yml` 配置文件中启用 MCP：
+在 ENote 设置面板（[14.8 MCP 设置](14-settings.md#148-mcp-设置)）中打开「启用 MCP」总开关，状态保存在当前 Profile 的设置中，实时生效。
+
+若使用旧版 `application.yml` 直连单库模式，则改为在该配置文件中启用：
 
 ```yaml
 # MCP Server 配置
@@ -29,33 +31,36 @@ mcp:
 
 **步骤二：构建 MCP Server**
 
+在项目根目录执行：
+
 ```bash
-cd src-tauri
-cargo build --release --bin enote-mcp
+cargo build --release -p enote-mcp
 ```
 
-构建完成后，在 `target/release/` 目录下生成 `enote-mcp` 可执行文件。
+构建完成后，在 `target/release/` 目录下生成 `enote-mcp` 可执行文件（也可从 GitHub Releases 直接下载对应平台的独立产物）。
 
 **步骤三：配置 AI 客户端**
 
-以 Claude Desktop 为例，在 `claude_desktop_config.json` 中添加：
+以 Claude Desktop 为例，在 `claude_desktop_config.json` 中添加（Profile 模式，推荐）：
 
 ```json
 {
   "mcpServers": {
     "enote": {
       "command": "/path/to/enote-mcp",
-      "args": ["--config", "/path/to/application.yml"]
+      "args": ["--profile", "local-notes"]
     }
   }
 }
 ```
 
-Claude Code 的配置方式类似，在 `.claude/settings.json` 中配置 MCP Server。
+`--profile` 指定要接入的 Profile ID；省略该参数时自动使用 `profiles.yml` 中标记为 active 的 Profile。若使用旧版 `application.yml` 直连单库模式，将参数改为 `["--config", "/path/to/application.yml"]`；`--profile` 与 `--config` 互斥。
+
+Claude Code 的配置方式类似，在 `.claude/settings.json` 中配置 MCP Server；Cherry Studio 等支持 STDIO MCP 的客户端可按相同的 `command` 与 `args` 添加。
 
 **步骤四：设置面板精细控制**
 
-在 ENote 的设置面板（[14.8 MCP 设置](14-settings.md#148-mcp-设置)）中，启用 MCP 总开关并根据需要开启/关闭各个工具。
+在 ENote 的设置面板中按需开启/关闭各个 MCP 工具，设置实时生效，无需重启 MCP Server。
 
 ### 20.3 可用工具列表
 

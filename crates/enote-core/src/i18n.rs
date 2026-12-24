@@ -396,7 +396,7 @@ fn get_language_pack(locale: &str) -> HashMap<String, String> {
 ///
 /// # Examples
 /// ```
-/// use enote_lib::i18n::t;
+/// use enote_core::i18n::t;
 ///
 /// let text = t("database.connection.failed.title", &[]);
 /// let text_with_args = t("database.connection.failed.message", &["Connection timeout"]);

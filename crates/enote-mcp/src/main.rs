@@ -16,9 +16,9 @@ use rmcp::{ServiceExt, transport::stdio};
 use sea_orm_migration::MigratorTrait;
 use tracing_subscriber::EnvFilter;
 
-use enote_lib::config::ProfileBackend;
-use enote_lib::service;
-use enote_lib::store::DatabaseStore;
+use enote_core::config::ProfileBackend;
+use enote_core::service;
+use enote_core::store::DatabaseStore;
 
 use mcp::ENoteMcpServer;
 
@@ -37,7 +37,7 @@ struct Args {
 
 /// ENote 应用数据目录（与 Tauri bundle identifier 一致）
 fn app_data_dir() -> Result<PathBuf> {
-    enote_lib::util::data_dir()
+    enote_core::util::data_dir()
         .map(|dir| dir.join("net.easycloudcn.enote"))
         .context("无法解析应用数据目录")
 }
@@ -90,16 +90,16 @@ async fn main() -> Result<()> {
 
     let (store, settings, profile_label) = if let Some(ref config_path) = args.config {
         // ======== 旧模式：application.yml 直连数据库 ========
-        let configuration = enote_lib::config::Configuration::from_file(config_path)?;
+        let configuration = enote_core::config::Configuration::from_file(config_path)?;
         if !configuration.is_mcp_enabled() {
             anyhow::bail!(
                 "MCP Server is disabled in configuration. Set mcp.enabled to true in application.yml to enable it."
             );
         }
         let db = configuration.database_connection().await?;
-        enote_lib::migration::Migrator::up(&db, None).await?;
+        enote_core::migration::Migrator::up(&db, None).await?;
 
-        let store: Arc<dyn enote_lib::store::AccessStore> =
+        let store: Arc<dyn enote_core::store::AccessStore> =
             Arc::new(DatabaseStore::new(db.clone(), None, app_data_dir()?));
         // 旧模式没有 profile 概念，沿用数据库 settings 表
         let settings = service::settings::get_all(&db).await?;
@@ -122,18 +122,18 @@ async fn main() -> Result<()> {
 
         let profile_config = service::profile::read_profile(&dir, &profile_id)?;
         tracing::info!("Building stores for profile {}", profile_id);
-        let bundle = enote_lib::store::factory::build_profile_stores(
+        let bundle = enote_core::store::factory::build_profile_stores(
             &dir,
             &profile_id,
             &profile_config,
-            None, // 独立进程无 Tauri AppHandle
-            enote_lib::store::factory::CredentialPolicy::Skip,
+            None, // 独立进程无事件发送器
+            enote_core::store::factory::CredentialPolicy::Skip,
         )
         .await?;
 
         // 数据库后端由桌面端启动时迁移；此处兜底，保证脱离桌面端也能启动
         if let Some(db) = &bundle.database_connection {
-            enote_lib::migration::Migrator::up(db, None).await?;
+            enote_core::migration::Migrator::up(db, None).await?;
         }
 
         tracing::info!("Resolving settings for profile {}", profile_id);

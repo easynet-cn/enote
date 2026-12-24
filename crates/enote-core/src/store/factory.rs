@@ -5,23 +5,22 @@
 //! 避免多处各自实现后端分发、Keychain 取密钥、Git 远程配置等逻辑。
 //!
 //! # 设计约定
-//! - 工厂**不依赖 Tauri `AppHandle`**，因此可被独立进程调用；
+//! - 工厂**不依赖任何 GUI 框架**，因此可被独立进程调用；
 //! - Git 后端的启动同步不在此处执行：工厂仅返回同步所需的仓库路径与远程配置，
-//!   由调用方决定是否同步（Tauri 侧带 `AppHandle` 推送事件，MCP 侧可跳过）；
+//!   由调用方决定是否同步（Tauri 侧带 `EventSink` 推送事件，MCP 侧可跳过）；
 //! - 错误码与原有 command 层保持一致，前端 i18n 无需新增词条。
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sea_orm::DatabaseConnection;
-use tauri::AppHandle;
 
 use crate::config::{ProfileBackend, database_connection_from_profile};
 use crate::error::AppError;
 use crate::service::enote_server::EnoteServerClient;
 use crate::service::enote_server::auth::ServerSecrets;
 use crate::service::profile::ProfileConfig;
-use crate::store::git_remote::GitRemoteConfig;
+use crate::store::git_remote::{EventSink, GitRemoteConfig};
 use crate::store::git_sync::GitCredentials;
 use crate::store::{AccessStore, DatabaseStore, GitStore, NoteStore, ServerStore, TodoStore};
 
@@ -94,14 +93,16 @@ fn resolve_encryption_key(
     profile_config: &ProfileConfig,
     policy: CredentialPolicy,
 ) -> Result<Option<String>, AppError> {
+    // 无 db-full 时 profile_id 不参与逻辑，显式消费以避免 unused 警告
+    let _ = profile_id;
     if !profile_config.security.content_encryption || policy == CredentialPolicy::Skip {
         return Ok(None);
     }
-    #[cfg(any(feature = "desktop", feature = "db-full"))]
+    #[cfg(feature = "db-full")]
     {
         crate::service::keychain::get_encryption_key(profile_id).map_err(AppError::from)
     }
-    #[cfg(not(any(feature = "desktop", feature = "db-full")))]
+    #[cfg(not(feature = "db-full"))]
     {
         Ok(None)
     }
@@ -115,7 +116,7 @@ pub async fn build_profile_stores(
     app_data_dir: &Path,
     profile_id: &str,
     profile_config: &ProfileConfig,
-    app_handle: Option<AppHandle>,
+    event_sink: Option<Arc<dyn EventSink>>,
     credentials: CredentialPolicy,
 ) -> Result<StoreBundle, AppError> {
     if profile_config.is_server_backend() {
@@ -174,11 +175,11 @@ pub async fn build_profile_stores(
         let repo_path = PathBuf::from(&git_config.repo_path);
         let remote = build_git_remote(profile_id, git_config, credentials);
 
-        // Tauri 侧传入 AppHandle 以推送 git-sync-result 事件；
+        // 桌面侧传入 EventSink 以推送 git-sync-result 事件；
         // 独立 MCP 进程传 None，后台推送线程仍可工作，只是无前端事件。
         let git_store = Arc::new(
             GitStore::new(repo_path.clone(), encryption_key.clone())
-                .with_remote(Some(remote.clone()), app_handle),
+                .with_remote(Some(remote.clone()), event_sink),
         );
 
         let note_store: Arc<dyn NoteStore> = git_store.clone();
@@ -197,7 +198,7 @@ pub async fn build_profile_stores(
         })
     } else {
         // ======== Database 后端 ========
-        #[cfg(any(feature = "desktop", feature = "db-full"))]
+        #[cfg(feature = "db-full")]
         let db_password = if credentials == CredentialPolicy::Keychain
             && profile_config.datasource.db_type != "sqlite"
             && profile_config.datasource.auth_method != "certificate"
@@ -206,7 +207,7 @@ pub async fn build_profile_stores(
         } else {
             None
         };
-        #[cfg(not(any(feature = "desktop", feature = "db-full")))]
+        #[cfg(not(feature = "db-full"))]
         let db_password: Option<String> = None;
 
         let db = database_connection_from_profile(profile_config, db_password.as_deref())

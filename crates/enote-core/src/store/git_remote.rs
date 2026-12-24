@@ -18,7 +18,6 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
 
 use super::git_sync::{self, GitCredentials};
 
@@ -91,16 +90,25 @@ pub fn lock_git_ops() -> MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// 后端无关的事件发送器
+///
+/// 桌面侧由 Tauri shell 提供将事件转发给前端的实现；
+/// 独立 MCP 进程不传（None），后台同步仍可正常工作，只是无前端事件。
+pub trait EventSink: Send + Sync {
+    /// 发送事件；发送失败由实现方自行忽略，不影响主流程
+    fn emit(&self, event: &str, payload: GitSyncPayload);
+}
+
 /// 发送同步结果事件到前端（发送失败仅忽略，不影响主流程）
-fn emit_result(app_handle: Option<&AppHandle>, payload: GitSyncPayload) {
-    if let Some(handle) = app_handle {
-        let _ = handle.emit(SYNC_EVENT, payload);
+fn emit_result(sink: Option<&dyn EventSink>, payload: GitSyncPayload) {
+    if let Some(sink) = sink {
+        sink.emit(SYNC_EVENT, payload);
     }
 }
 
-fn emit_success(app_handle: Option<&AppHandle>, operation: &str, message: &str) {
+fn emit_success(sink: Option<&dyn EventSink>, operation: &str, message: &str) {
     emit_result(
-        app_handle,
+        sink,
         GitSyncPayload {
             ok: true,
             operation: operation.to_string(),
@@ -110,9 +118,9 @@ fn emit_success(app_handle: Option<&AppHandle>, operation: &str, message: &str) 
     )
 }
 
-fn emit_failure(app_handle: Option<&AppHandle>, operation: &str, err: &GitSyncError) {
+fn emit_failure(sink: Option<&dyn EventSink>, operation: &str, err: &GitSyncError) {
     emit_result(
-        app_handle,
+        sink,
         GitSyncPayload {
             ok: false,
             operation: operation.to_string(),
@@ -136,11 +144,11 @@ fn is_non_empty_dir(path: &Path) -> bool {
 /// - 已有 `.git`：校正 origin、fetch、rebase 整合、push 本地提交（场景 2）；
 /// - 非空目录但非 git 仓库：返回 `GIT_DIRECTORY_NOT_EMPTY`，由调用方决定是否继续。
 ///
-/// 成功/失败都会在有 `app_handle` 时推送 `git-sync-result` 事件。
+/// 成功/失败都会在有 `event_sink` 时推送 `git-sync-result` 事件。
 pub fn ensure_and_sync(
     repo_path: &Path,
     remote: &GitRemoteConfig,
-    app_handle: Option<&AppHandle>,
+    event_sink: Option<&dyn EventSink>,
 ) -> Result<(), GitSyncError> {
     if remote.url.is_empty() {
         return Ok(());
@@ -150,10 +158,10 @@ pub fn ensure_and_sync(
 
     let result = sync_locked(repo_path, remote);
     match &result {
-        Ok(()) => emit_success(app_handle, "sync", "远程仓库同步成功"),
+        Ok(()) => emit_success(event_sink, "sync", "远程仓库同步成功"),
         Err(e) => {
             tracing::warn!("Git 远程同步失败（{}）：{}", e.code, e.message);
-            emit_failure(app_handle, "sync", e);
+            emit_failure(event_sink, "sync", e);
         }
     }
     result
@@ -233,7 +241,7 @@ fn push_local(repo_path: &Path, remote: &GitRemoteConfig) -> Result<(), GitSyncE
 pub fn sync_after_commit(
     repo_path: &Path,
     remote: &GitRemoteConfig,
-    app_handle: Option<&AppHandle>,
+    event_sink: Option<&dyn EventSink>,
 ) {
     if remote.url.is_empty() {
         return;
@@ -262,10 +270,10 @@ pub fn sync_after_commit(
     })();
 
     match result {
-        Ok(()) => emit_success(app_handle, "push", "本地更改已推送到远程"),
+        Ok(()) => emit_success(event_sink, "push", "本地更改已推送到远程"),
         Err(e) => {
             tracing::warn!("Git 提交后推送失败（{}）：{}", e.code, e.message);
-            emit_failure(app_handle, "push", &e);
+            emit_failure(event_sink, "push", &e);
         }
     }
 }

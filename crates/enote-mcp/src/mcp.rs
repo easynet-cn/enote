@@ -20,7 +20,7 @@ use rmcp::{
 };
 use serde::Serialize;
 
-use enote_lib::{
+use enote_core::{
     model::{
         McpPermission, Note, NoteSearchPageParam, Notebook, OperateSource, PageParam, Tag, Todo,
         TodoList, TodoSearchParam,

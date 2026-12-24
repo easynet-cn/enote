@@ -1,6 +1,4 @@
-# Database configuration
-# For production, use environment variables or local config overrides
-# Example: datasource.url can be set via APP_DATASOURCE_URL environment variable
+# Legacy single-database configuration (used with `enote --config` / `enote-mcp --config`)
 datasource:
   url: sqlite://enote.db?mode=rwc
 

@@ -144,18 +144,16 @@ enote/
 │   ├── i18n/                   # Internationalization (zh-CN/en-US)
 │   ├── types/                  # TypeScript type definitions
 │   └── App.vue                 # Application root component
-├── src-tauri/                  # Tauri backend source code
+├── src-tauri/                  # Tauri desktop shell (IPC commands, plugins, tray/menu)
 │   └── src/
-│       ├── command.rs          # IPC command handlers
-│       ├── service/            # Business logic layer (20 services)
-│       ├── entity/             # Database entities (13)
-│       ├── migration/          # Database migrations (25)
-│       ├── config.rs           # Configuration management
-│       ├── error.rs            # Error handling
-│       ├── model.rs            # Data transfer objects
-│       └── i18n.rs             # Backend internationalization
+│       ├── command/            # IPC command handlers
+│       ├── service/            # Shell-only services (screen saver, sync)
+│       ├── lib.rs              # Library facade re-exporting enote-core
+│       └── main.rs             # Desktop entry point
 ├── crates/
-│   └── enote-mcp/              # MCP server (standalone binary)
+│   ├── enote-core/             # Pure-Rust core logic (no GUI dependency)
+│   │   └── src/                # config, entity, migration, model, service, store, util
+│   └── enote-mcp/              # MCP server (standalone binary, no Tauri dependency)
 └── doc/                        # Documentation and config examples
 ```
 
@@ -184,7 +182,7 @@ The project includes a custom UI component library:
 
 - Node.js 18+
 - pnpm 10+
-- Rust 1.85+ (Edition 2024)
+- Rust 1.95+ (Edition 2024, MSRV declared in `Cargo.toml`)
 - Tauri CLI
 
 ### Install Dependencies

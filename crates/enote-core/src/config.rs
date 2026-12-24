@@ -12,10 +12,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use config::Config;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, Statement};
-use tauri::{AppHandle, Manager};
 use tracing::info;
+use yaml_serde::Value;
 
 use crate::i18n::t_simple;
 use crate::service::enote_server::EnoteServerClient;
@@ -26,31 +25,46 @@ use crate::service::profile::{self, ProfileConfig};
 /// 封装了从 YAML 配置文件加载的所有配置项
 #[derive(Clone, Debug, Default)]
 pub struct Configuration {
-    /// 底层配置对象，用于读取具体配置值
-    pub config: Config,
+    /// 解析后的 YAML 配置值，用于读取具体配置值
+    pub config: Value,
 }
 
 impl Configuration {
+    /// 按点分路径读取字符串配置
+    fn get_str(&self, path: &str) -> Option<String> {
+        get_by_path(&self.config, path)?.as_str().map(str::to_owned)
+    }
+
+    /// 按点分路径读取整数配置
+    fn get_int(&self, path: &str) -> Option<i64> {
+        get_by_path(&self.config, path)?.as_i64()
+    }
+
+    /// 按点分路径读取布尔配置
+    fn get_bool(&self, path: &str) -> Option<bool> {
+        get_by_path(&self.config, path)?.as_bool()
+    }
+
+    /// 从指定路径加载 YAML 配置
+    fn load_from_path(config_path: &Path, err_key: &str) -> Result<Self> {
+        let content = fs::read_to_string(config_path).context(t_simple(err_key))?;
+        let config: Value = yaml_serde::from_str(&content).context(t_simple(err_key))?;
+        Ok(Self { config })
+    }
     /// 创建新的配置实例
     ///
     /// 如果配置文件不存在，会自动创建默认配置文件。
     ///
     /// # 参数
-    /// - `app_handle`: Tauri 应用句柄，用于获取应用数据目录
+    /// - `app_data_dir`: 应用数据目录
     ///
     /// # 返回
     /// - `Ok(Configuration)`: 配置加载成功
     /// - `Err`: 配置加载失败（目录不存在、文件格式错误等）
-    pub fn new(app_handle: &AppHandle, custom_config_path: Option<&str>) -> Result<Self> {
-        // 获取应用数据目录
-        let app_data_dir = app_handle
-            .path()
-            .app_data_dir()
-            .context(t_simple("config.get_app_data_dir.failed"))?;
-
+    pub fn new(app_data_dir: &Path, custom_config_path: Option<&str>) -> Result<Self> {
         // 确保目录存在
         if !app_data_dir.exists() {
-            fs::create_dir_all(&app_data_dir)
+            fs::create_dir_all(app_data_dir)
                 .context(t_simple("config.create_app_data_dir.failed"))?;
         }
 
@@ -69,27 +83,18 @@ impl Configuration {
             let default_path = app_data_dir.join("application.yml");
             // 如果默认配置文件不存在，创建默认配置
             if !default_path.exists() {
-                Self::create_default_config(&app_data_dir, &default_path)?;
+                Self::create_default_config(app_data_dir, &default_path)?;
             }
             default_path
         };
 
         info!("Using config file: {:?}", config_file_path);
 
-        let config_path = config_file_path
-            .to_str()
-            .context(t_simple("config.invalid_config_path"))?;
-
         // 加载并解析配置文件
-        let config = Config::builder()
-            .add_source(config::File::with_name(config_path))
-            .build()
-            .context(t_simple("config.load_file.failed"))?;
-
-        Ok(Self { config })
+        Self::load_from_path(&config_file_path, "config.load_file.failed")
     }
 
-    /// 从指定配置文件路径创建配置实例（无需 Tauri AppHandle）
+    /// 从指定配置文件路径创建配置实例
     ///
     /// 用于 MCP Server 等独立进程
     pub fn from_file(config_path: &str) -> Result<Self> {
@@ -102,21 +107,12 @@ impl Configuration {
             path.to_path_buf()
         };
 
-        let config_str = path
-            .to_str()
-            .context("Config file path contains invalid characters")?;
-
-        let config = Config::builder()
-            .add_source(config::File::with_name(config_str))
-            .build()
-            .context("Failed to load configuration file")?;
-
-        Ok(Self { config })
+        Self::load_from_path(&path, "config.load_file.failed")
     }
 
     /// 检查 MCP Server 是否启用
     pub fn is_mcp_enabled(&self) -> bool {
-        self.config.get_bool("mcp.enabled").unwrap_or(false)
+        self.get_bool("mcp.enabled").unwrap_or(false)
     }
 
     /// 创建默认配置文件
@@ -176,8 +172,7 @@ mcp:
     pub async fn database_connection(&self) -> Result<DatabaseConnection> {
         // 获取数据库连接 URL（必需配置项）
         let mut url = self
-            .config
-            .get_string("datasource.url")
+            .get_str("datasource.url")
             .context(t_simple("config.missing_datasource_url"))?;
 
         // 展开 ~ 为用户主目录
@@ -193,32 +188,19 @@ mcp:
         // 读取连接池配置with clamp validation
         let default_max = if is_sqlite { 5 } else { 20 };
         let max_connections = (self
-            .config
             .get_int("datasource.max-connections")
             .unwrap_or(default_max) as u32)
             .clamp(1, 1000);
-        let min_connections = (self
-            .config
-            .get_int("datasource.min-connections")
-            .unwrap_or(1) as u32)
+        let min_connections = (self.get_int("datasource.min-connections").unwrap_or(1) as u32)
             .clamp(0, max_connections);
-        let connect_timeout = (self
-            .config
-            .get_int("datasource.connect_timeout")
-            .unwrap_or(10) as u64)
-            .clamp(1, 300);
-        let acquire_timeout = (self
-            .config
-            .get_int("datasource.acquire-timeout")
-            .unwrap_or(5) as u64)
-            .clamp(1, 300);
+        let connect_timeout =
+            (self.get_int("datasource.connect_timeout").unwrap_or(10) as u64).clamp(1, 300);
+        let acquire_timeout =
+            (self.get_int("datasource.acquire-timeout").unwrap_or(5) as u64).clamp(1, 300);
         let idle_timeout =
-            (self.config.get_int("datasource.idle-time").unwrap_or(300) as u64).clamp(1, 86400);
-        let max_lifetime = (self
-            .config
-            .get_int("datasource.max-lifetime")
-            .unwrap_or(1800) as u64)
-            .clamp(1, 86400);
+            (self.get_int("datasource.idle-time").unwrap_or(300) as u64).clamp(1, 86400);
+        let max_lifetime =
+            (self.get_int("datasource.max-lifetime").unwrap_or(1800) as u64).clamp(1, 86400);
 
         let mut opt = ConnectOptions::new(url);
 
@@ -310,6 +292,12 @@ impl Configuration {
     }
 }
 
+/// 按点分路径在 YAML 值中查找节点
+fn get_by_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('.')
+        .try_fold(value, |current, key| current.get(key))
+}
+
 /// 当前活跃的 Profile 后端类型
 #[derive(Default)]
 pub enum ProfileBackend {
@@ -349,4 +337,54 @@ pub struct AppState {
     pub settings_cache: tokio::sync::RwLock<Option<std::collections::HashMap<String, String>>>,
     /// Profile 切换互斥锁（防止并发热切换交替写状态）
     pub profile_switch_lock: tokio::sync::Mutex<()>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_yaml_config_and_read_values() {
+        let yaml = r#"
+datasource:
+  url: "sqlite:~/enote.db?mode=rwc"
+  max-connections: 5
+  connect_timeout: 10
+mcp:
+  enabled: true
+"#;
+        let cfg = Configuration {
+            config: yaml_serde::from_str(yaml).unwrap(),
+        };
+        assert_eq!(
+            cfg.get_str("datasource.url").as_deref(),
+            Some("sqlite:~/enote.db?mode=rwc")
+        );
+        assert_eq!(cfg.get_int("datasource.max-connections"), Some(5));
+        assert_eq!(cfg.get_int("datasource.connect_timeout"), Some(10));
+        assert!(cfg.is_mcp_enabled());
+
+        // 类型不匹配或缺失项返回默认值（与原 config crate 行为一致）
+        assert_eq!(cfg.get_int("datasource.idle-time"), None);
+        assert_eq!(cfg.get_int("datasource.url"), None);
+        assert_eq!(cfg.get_bool("mcp"), None);
+        assert_eq!(get_by_path(&cfg.config, "missing.path"), None);
+    }
+
+    #[test]
+    fn from_file_reads_default_config() {
+        let dir = std::env::temp_dir().join(format!("enote-config-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("application.yml");
+        Configuration::create_default_config(&dir, &path).unwrap();
+        let cfg = Configuration::from_file(path.to_str().unwrap()).unwrap();
+        assert!(!cfg.is_mcp_enabled());
+        assert!(
+            cfg.get_str("datasource.url")
+                .unwrap()
+                .starts_with("sqlite:")
+        );
+        assert_eq!(cfg.get_int("datasource.max-connections"), Some(5));
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

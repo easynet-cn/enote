@@ -31,17 +31,29 @@ static TRACING_GUARDS: OnceLock<(
     tracing_appender::non_blocking::WorkerGuard,
 )> = OnceLock::new();
 
-// 模块声明
+// 核心模块门面：保持 command/* 与 shell 中 crate::xxx 路径不变
+pub use enote_core::{config, entity, error, i18n, migration, model, util};
+
+pub mod service {
+    pub use enote_core::service::*;
+    pub mod screen_saver;
+    pub mod sync;
+}
+
+pub mod store {
+    pub use enote_core::store::*;
+}
+
 mod command; // Tauri 命令处理器
-pub mod config; // 配置管理
-pub mod entity; // SeaORM 数据库实体
-mod error; // 错误处理
-pub mod i18n; // 国际化支持（必须在 config 之前声明）
-pub mod migration; // 数据库迁移
-pub mod model; // 数据传输对象（DTO）
-pub mod service; // 业务逻辑服务层
-pub mod store; // 存储抽象层（NoteStore trait 及各后端实现）
-pub mod util; // 工具函数（data_dir / to_hex）
+
+/// Tauri 事件发送适配器：将 core 的后端无关 EventSink 转发给前端
+pub struct TauriEventSink(pub tauri::AppHandle);
+
+impl enote_core::store::git_remote::EventSink for TauriEventSink {
+    fn emit(&self, event: &str, payload: enote_core::store::git_remote::GitSyncPayload) {
+        let _ = self.0.emit(event, payload);
+    }
+}
 
 /// 移动端入口（无参数）
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -372,7 +384,8 @@ async fn setup_normal_mode(
         todo_store,
     ): NormalModeSetup = if let Some(ref _config_path) = config_path {
         // 兼容旧模式：使用 application.yml
-        let configuration = match config::Configuration::new(&handle, config_path.as_deref()) {
+        let configuration = match config::Configuration::new(&app_data_dir, config_path.as_deref())
+        {
             Ok(config) => config,
             Err(e) => {
                 error!("Config load failed: {:#}", e);
@@ -463,7 +476,7 @@ async fn setup_normal_mode(
                 &app_data_dir,
                 &profile_id,
                 &profile_config,
-                Some(handle.clone()),
+                Some(Arc::new(crate::TauriEventSink(handle.clone()))),
                 crate::store::factory::CredentialPolicy::Keychain,
             )
             .await
@@ -511,11 +524,8 @@ async fn setup_normal_mode(
                 let sync_path = sync_path.clone();
                 let sync_handle = handle.clone();
                 let sync_result = tauri::async_runtime::spawn_blocking(move || {
-                    crate::store::git_remote::ensure_and_sync(
-                        &sync_path,
-                        &sync_remote,
-                        Some(&sync_handle),
-                    )
+                    let sink = crate::TauriEventSink(sync_handle);
+                    crate::store::git_remote::ensure_and_sync(&sync_path, &sync_remote, Some(&sink))
                 })
                 .await;
                 if let Ok(Err(e)) = sync_result {
