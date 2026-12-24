@@ -3293,10 +3293,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// 构造分页参数齐全的搜索条件
-    ///
-    /// PageParam 的 derive(Default) 是全 0（serde 默认值仅在反序列化时生效），
-    /// 直接用 default() 会导致 page_size=0、分页截取结果为空。
+    /// 构造测试用搜索条件（使用较大的页大小以覆盖全部测试数据）
     fn search_param() -> NoteSearchPageParam {
         NoteSearchPageParam {
             page_param: PageParam {

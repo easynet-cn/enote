@@ -153,7 +153,7 @@ impl McpPermission {
 /// 分页查询参数
 ///
 /// 用于接收前端传入的分页信息
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageParam {
     /// 页码，从 1 开始（默认: 1）
@@ -162,6 +162,15 @@ pub struct PageParam {
     /// 每页数量（默认: 50）
     #[serde(default = "PageParam::default_page_size")]
     pub page_size: i64,
+}
+
+impl Default for PageParam {
+    fn default() -> Self {
+        Self {
+            page_index: Self::default_page_index(),
+            page_size: Self::default_page_size(),
+        }
+    }
 }
 
 impl PageParam {

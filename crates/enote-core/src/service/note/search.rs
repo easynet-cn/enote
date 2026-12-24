@@ -15,45 +15,45 @@ use super::crypto_helper::decrypt_note;
 
 /// Build keyword filter condition based on database backend
 ///
-/// SQLite: 使用 FTS5 全文搜索（title + content + tags）
+/// SQLite: 使用 FTS5 全文搜索（title + content）+ 标签名子查询
 /// MySQL/PG: 使用 LIKE 搜索 title、content 和 tag name
 pub(super) fn apply_keyword_filter<E: EntityTrait>(
     builder: Select<E>,
     keyword: &str,
     is_sqlite: bool,
 ) -> Select<E> {
+    let tag_subquery = Query::select()
+        .column(entity::note_tags::Column::NoteId)
+        .distinct()
+        .from(entity::note_tags::Entity)
+        .inner_join(
+            entity::tag::Entity,
+            Expr::col((entity::tag::Entity, entity::tag::Column::Id))
+                .equals((entity::note_tags::Entity, entity::note_tags::Column::TagId)),
+        )
+        .and_where(entity::tag::Column::Name.contains(keyword))
+        .to_owned();
+
     if is_sqlite {
         let fts_keyword = keyword
             .replace('"', "\"\"")
             .replace(['*', '(', ')', '{', '}', '^', ':'], "");
         let fts_query = format!("\"{}\"", fts_keyword);
-        // 使用 BM25 排序：标题权重 10，内容权重 1，标签权重 5
+        // 使用 BM25 排序：标题权重 10，内容权重 1
+        // FTS5 外部内容表仅索引 note 表实际存在的列，标签名通过子查询匹配
         let fts_condition = Expr::cust_with_values(
-            "id IN (SELECT rowid FROM note_fts WHERE note_fts MATCH ? ORDER BY bm25(note_fts, 10.0, 1.0, 5.0))",
+            "id IN (SELECT rowid FROM note_fts WHERE note_fts MATCH ? ORDER BY bm25(note_fts, 10.0, 1.0))",
             [fts_query],
         );
-        builder.filter(fts_condition)
+        let tag_condition = Expr::col(entity::note::Column::Id).in_subquery(tag_subquery);
+        builder.filter(Condition::any().add(fts_condition).add(tag_condition))
     } else {
         // MySQL/PG: LIKE 搜索 title、content，加上 tag name 子查询
-        let tag_subquery = Query::select()
-            .column(entity::note_tags::Column::NoteId)
-            .distinct()
-            .from(entity::note_tags::Entity)
-            .inner_join(
-                entity::tag::Entity,
-                Expr::col((entity::tag::Entity, entity::tag::Column::Id))
-                    .equals((entity::note_tags::Entity, entity::note_tags::Column::TagId)),
-            )
-            .and_where(entity::tag::Column::Name.contains(keyword))
-            .to_owned();
-
         builder.filter(
-            Condition::all().add(
-                Condition::any()
-                    .add(entity::note::Column::Title.contains(keyword))
-                    .add(entity::note::Column::Content.contains(keyword))
-                    .add(entity::note::Column::Id.in_subquery(tag_subquery)),
-            ),
+            Condition::any()
+                .add(entity::note::Column::Title.contains(keyword))
+                .add(entity::note::Column::Content.contains(keyword))
+                .add(entity::note::Column::Id.in_subquery(tag_subquery)),
         )
     }
 }

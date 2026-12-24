@@ -778,7 +778,8 @@ impl ENoteMcpServer {
     #[tool(description = "获取笔记统计信息（总数和各笔记本的笔记数量）")]
     async fn note_stats(&self) -> Result<CallToolResult, McpError> {
         check_tool_enabled(&self.settings, "note_stats").await?;
-        let search_param = NoteSearchPageParam::default();
+        let mut search_param = NoteSearchPageParam::default();
+        search_param.normalize();
         let stats = self
             .store
             .note_stats(&search_param)
