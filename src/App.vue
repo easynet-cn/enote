@@ -193,65 +193,35 @@
     </div>
   </template>
 </template>
-
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, markRaw, defineAsyncComponent } from 'vue'
+import { ref, computed, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getCurrentWindow } from '@tauri-apps/api/window'
-import { listen } from '@tauri-apps/api/event'
-import { ask } from '@tauri-apps/plugin-dialog'
-import {
-  noteApi,
-  settingsApi,
-  backupApi,
-  cloudBackupApi,
-  templateApi,
-  profileApi,
-} from './api/note'
+import { noteApi, templateApi, profileApi } from './api/note'
 import { noteToShowNote } from './utils/converters'
 import { useNotes } from './composables/useNotes'
-import { useKeyboardShortcuts } from './composables/useKeyboardShortcuts'
-import { useShortcutSettings } from './composables/useShortcutSettings'
 import { useLockScreen } from './composables/useLockScreen'
 import { useScreenSaver } from './composables/useScreenSaver'
 import { useAppStore } from './stores/app'
 import { useTodoStore } from './stores/todos'
+import { usePlatform } from './composables/usePlatform'
+import { useUnsavedGuard } from './composables/useUnsavedGuard'
+import { useAutoBackup } from './composables/useAutoBackup'
+import { useAppShortcuts } from './composables/useAppShortcuts'
+import { useAppLifecycle } from './composables/useAppLifecycle'
 import AppSidebar from './components/AppSidebar.vue'
 import NoteList from './components/NoteList.vue'
 import NoteEditor from './components/NoteEditor.vue'
 import ErrorBoundary from './components/ui/ErrorBoundary.vue'
 import UnsavedChangesDialog from './components/UnsavedChangesDialog.vue'
 import { openHelpInNewWindow } from './utils/multiWindow'
+import { showNotification } from './components/ui/notification'
+import { showError } from './utils/errorHandler'
+import { NotebookPen } from '@lucide/vue'
+import type { ProfileConfig, TodoView } from './types'
+
 // 启动模式组件懒加载 —— 仅在特定启动模式下才需要
 const SetupWizard = defineAsyncComponent(() => import('./components/SetupWizard.vue'))
 const ProfileSelector = defineAsyncComponent(() => import('./components/ProfileSelector.vue'))
-import { showNotification } from './components/ui/notification'
-import { showError, parseError } from './utils/errorHandler'
-import { exportAsPdf } from './utils/export'
-import { usePlatform } from './composables/usePlatform'
-import type { PaletteCommand } from './components/CommandPalette.vue'
-import type { ProfileConfig, TodoView } from './types'
-import {
-  Plus,
-  Save,
-  Pencil,
-  Trash2,
-  Moon,
-  Sun,
-  PanelLeft,
-  Settings,
-  Database,
-  LayoutTemplate,
-  FileDown,
-  Lock,
-  Monitor,
-  NotebookPen,
-  HelpCircle,
-  ScrollText,
-  RefreshCw,
-  Printer as PrinterIcon,
-} from '@lucide/vue'
-
 // 对话框组件懒加载 —— 仅在用户打开时才加载，减少首屏 JS 体积
 const ImportDialog = defineAsyncComponent(() => import('./components/ImportDialog.vue'))
 const BackupDialog = defineAsyncComponent(() => import('./components/BackupDialog.vue'))
@@ -266,7 +236,7 @@ const UpdateChecker = defineAsyncComponent(() => import('./components/UpdateChec
 const TodoPanel = defineAsyncComponent(() => import('./components/TodoPanel.vue'))
 const TodoDetail = defineAsyncComponent(() => import('./components/TodoDetail.vue'))
 
-const { t, te } = useI18n()
+const { t } = useI18n()
 const appStore = useAppStore()
 const {
   isMobileLayout,
@@ -524,37 +494,10 @@ const {
 } = useNotes()
 
 // -------------------- 未保存更改拦截 --------------------
-const unsavedDialogVisible = ref(false)
-let pendingUnsavedAction: (() => void | Promise<void>) | null = null
-
-watch(unsavedDialogVisible, (visible) => {
-  if (!visible) pendingUnsavedAction = null
-})
-
-/** 在可能丢弃编辑缓冲区的操作前进行脏检查 */
-function guardUnsavedChanges(action: () => void | Promise<void>) {
-  if (!appStore.isDirty) {
-    void action()
-    return
-  }
-  pendingUnsavedAction = action
-  unsavedDialogVisible.value = true
-}
-
-const resolveUnsaved = async (choice: 'save' | 'discard' | 'cancel') => {
-  const action = pendingUnsavedAction
-  pendingUnsavedAction = null
-  unsavedDialogVisible.value = false
-  if (!action || choice === 'cancel') return
-  if (choice === 'save') {
-    await saveNote()
-    // 保存失败时 isDirty 仍为 true，保留编辑态避免静默丢数据
-    if (appStore.isDirty) return
-  } else {
-    cancelEdit()
-  }
-  await action()
-}
+const { unsavedDialogVisible, guardUnsavedChanges, resolveUnsaved } = useUnsavedGuard(
+  saveNote,
+  cancelEdit,
+)
 
 // 拖拽排序
 const handleReorderNotebooks = async (orders: [string, number][]) => {
@@ -680,484 +623,52 @@ const handleSaveAsTemplate = async () => {
   }
 }
 
-// ============================================================================
-// 快捷键配置驱动
-// ============================================================================
-
-const { getBindingText, buildHandlers, load: loadShortcuts } = useShortcutSettings()
-
-// 快捷键处理函数映射（id → handler）
-const switchLayoutHandler = () => {
-  const modes: Array<'auto' | 'desktop' | 'tablet' | 'mobile'> = [
-    'auto',
-    'desktop',
-    'tablet',
-    'mobile',
-  ]
-  const currentIndex = modes.indexOf(layoutOverride.value as (typeof modes)[number])
-  const nextIndex = (currentIndex + 1) % modes.length
-  setLayoutOverride(modes[nextIndex])
-}
-
-const shortcutHandlerMap: Record<string, () => void> = {
-  'save-note': () => {
-    if (editMode.value && activeNote.value) saveNote()
-  },
-  'new-note': () => handleCreateNote(),
-  'edit-note': () => {
-    if (activeNote.value && !editMode.value) editMode.value = true
-  },
-  'cancel-edit': () => {
-    if (editMode.value) cancelEdit()
-  },
-  'toggle-sidebar': () => {
-    sidebarCollapsed.value = !sidebarCollapsed.value
-  },
-  'lock-app': () => lock(),
-  'command-palette': () => {
-    commandPaletteVisible.value = !commandPaletteVisible.value
-  },
-  'switch-layout': switchLayoutHandler,
-  'help-manual': () => openHelp(),
-  'switch-profile': () => {
-    // 仅主界面模式响应（首次启动/向导/选择模式下忽略，避免中断流程）
-    if (appMode.value === 'main') switchToProfileSelector()
-  },
-}
-
-// 响应式快捷键（当用户修改绑定后自动更新）
-const shortcutHandlers = computed(() => buildHandlers(shortcutHandlerMap))
-useKeyboardShortcuts(shortcutHandlers)
-
-/** 切换主题并持久化，与设置页主题下拉保持一致 */
-const toggleTheme = async () => {
-  try {
-    const settings = await settingsApi.getAll()
-    const current = settings.theme || 'light'
-    const next = current === 'dark' ? 'light' : 'dark'
-    await settingsApi.save({ theme: next })
-    document.documentElement.setAttribute('data-theme', next)
-  } catch (e: unknown) {
-    showError(e)
-  }
-}
-
-// 命令面板命令列表（快捷键显示从配置读取）
-const paletteCommands = computed<PaletteCommand[]>(() => [
-  {
-    id: 'new-note',
-    name: t('commandPalette.commands.newNote'),
-    icon: markRaw(Plus),
-    category: t('commandPalette.categories.notes'),
-    shortcut: getBindingText('new-note'),
-    handler: () => handleCreateNote(),
-  },
-  {
-    id: 'save-note',
-    name: t('commandPalette.commands.saveNote'),
-    icon: markRaw(Save),
-    category: t('commandPalette.categories.notes'),
-    shortcut: getBindingText('save-note'),
-    handler: () => {
-      if (editMode.value && activeNote.value) saveNote()
-    },
-  },
-  {
-    id: 'edit-note',
-    name: t('commandPalette.commands.editNote'),
-    icon: markRaw(Pencil),
-    category: t('commandPalette.categories.notes'),
-    shortcut: getBindingText('edit-note'),
-    handler: () => {
-      if (activeNote.value && !editMode.value) editMode.value = true
-    },
-  },
-  {
-    id: 'delete-note',
-    name: t('commandPalette.commands.deleteNote'),
-    icon: markRaw(Trash2),
-    category: t('commandPalette.categories.notes'),
-    handler: () => {
-      if (activeNote.value) deleteNote()
-    },
-  },
-  {
-    id: 'toggle-sidebar',
-    name: t('commandPalette.commands.toggleSidebar'),
-    icon: markRaw(PanelLeft),
-    category: t('commandPalette.categories.view'),
-    shortcut: getBindingText('toggle-sidebar'),
-    handler: () => {
-      sidebarCollapsed.value = !sidebarCollapsed.value
-    },
-  },
-  {
-    id: 'toggle-dark-mode',
-    name: t('commandPalette.commands.toggleDarkMode'),
-    icon: markRaw(document.documentElement.getAttribute('data-theme') === 'dark' ? Sun : Moon),
-    category: t('commandPalette.categories.view'),
-    handler: () => toggleTheme(),
-  },
-  {
-    id: 'open-settings',
-    name: t('commandPalette.commands.openSettings'),
-    icon: markRaw(Settings),
-    category: t('commandPalette.categories.app'),
-    handler: () => {
-      settingsDialogVisible.value = true
-    },
-  },
-  {
-    id: 'open-trash',
-    name: t('commandPalette.commands.openTrash'),
-    icon: markRaw(Trash2),
-    category: t('commandPalette.categories.app'),
-    handler: () => {
-      trashDialogVisible.value = true
-    },
-  },
-  {
-    id: 'open-backup',
-    name: t('commandPalette.commands.openBackup'),
-    icon: markRaw(Database),
-    category: t('commandPalette.categories.app'),
-    handler: () => {
-      backupDialogVisible.value = true
-    },
-  },
-  {
-    id: 'open-templates',
-    name: t('commandPalette.commands.openTemplates'),
-    icon: markRaw(LayoutTemplate),
-    category: t('commandPalette.categories.app'),
-    handler: () => {
-      templateDialogVisible.value = true
-    },
-  },
-  {
-    id: 'new-from-template',
-    name: t('commandPalette.commands.newFromTemplate'),
-    icon: markRaw(LayoutTemplate),
-    category: t('commandPalette.categories.notes'),
-    handler: () => {
-      templateDialogVisible.value = true
-    },
-  },
-  {
-    id: 'lock-app',
-    name: t('shortcuts.lockApp'),
-    icon: markRaw(Lock),
-    category: t('commandPalette.categories.app'),
-    shortcut: getBindingText('lock-app'),
-    handler: () => lock(),
-  },
-  {
-    id: 'save-as-template',
-    name: t('commandPalette.commands.saveAsTemplate'),
-    icon: markRaw(FileDown),
-    category: t('commandPalette.categories.notes'),
-    handler: () => {
-      if (activeNoteData.value) handleSaveAsTemplate()
-    },
-  },
-  {
-    id: 'print-note',
-    name: t('commandPalette.commands.printNote'),
-    icon: markRaw(PrinterIcon),
-    category: t('commandPalette.categories.notes'),
-    handler: () => {
-      if (activeNoteData.value) {
-        const title = activeNoteData.value.title || t('export.untitledNote')
-        exportAsPdf(title, activeNoteData.value.content || '')
-      }
-    },
-  },
-  {
-    id: 'switch-layout',
-    name: t('shortcuts.switchLayout'),
-    icon: markRaw(Monitor),
-    category: t('commandPalette.categories.view'),
-    shortcut: getBindingText('switch-layout'),
-    handler: switchLayoutHandler,
-  },
-  {
-    id: 'help-manual',
-    name: t('commandPalette.commands.viewHelp'),
-    icon: markRaw(HelpCircle),
-    category: t('commandPalette.categories.app'),
-    shortcut: getBindingText('help-manual'),
-    handler: () => openHelp(),
-  },
-  {
-    id: 'open-logs',
-    name: t('log.openLogManager'),
-    icon: markRaw(ScrollText),
-    category: t('commandPalette.categories.app'),
-    handler: () => {
-      settingsDialogVisible.value = false
-      logDialogVisible.value = true
-    },
-  },
-  {
-    id: 'check-for-updates',
-    name: t('commandPalette.commands.checkForUpdates'),
-    icon: markRaw(RefreshCw),
-    category: t('commandPalette.categories.app'),
-    handler: () => {
-      updateCheckerRef.value?.checkForUpdates()
-    },
-  },
-])
-
-// 关闭窗口拦截：未保存时提示确认
-// 自动备份定时器
-let autoBackupTimer: ReturnType<typeof setTimeout> | ReturnType<typeof setInterval> | null = null
-let autoBackupErrorNotified = false
-
-// 停止当前自动备份定时器
-const stopAutoBackup = () => {
-  if (autoBackupTimer) {
-    clearTimeout(autoBackupTimer as ReturnType<typeof setTimeout>)
-    clearInterval(autoBackupTimer as ReturnType<typeof setInterval>)
-    autoBackupTimer = null
-  }
-}
-
-// 重启自动备份（设置变更后调用）
-const restartAutoBackup = () => {
-  stopAutoBackup()
-  autoBackupErrorNotified = false
-  startAutoBackup()
-}
-
-const startAutoBackup = async () => {
-  try {
-    const settings = await settingsApi.getAll()
-    if (settings.autoBackupEnabled !== '1') return
-
-    const intervalHours = parseInt(settings.autoBackupInterval || '24')
-    const retention = parseInt(settings.autoBackupRetention || '10')
-
-    // 检查是否需要立即备份（距上次备份超过间隔）
-    const backups = await backupApi.listAutoBackups()
-    if (backups.length > 0) {
-      // 从文件名解析时间：enote_backup_20260310_143000.sql
-      const match = backups[0][0].match(/enote_backup_(\d{8})_(\d{6})/)
-      if (match) {
-        const dateStr = `${match[1].slice(0, 4)}-${match[1].slice(4, 6)}-${match[1].slice(6, 8)}T${match[2].slice(0, 2)}:${match[2].slice(2, 4)}:${match[2].slice(4, 6)}`
-        const lastTime = new Date(dateStr).getTime()
-        const elapsed = Date.now() - lastTime
-        if (elapsed < intervalHours * 3600 * 1000) {
-          // 距上次备份未超过间隔，设置剩余时间后的定时器
-          const remaining = intervalHours * 3600 * 1000 - elapsed
-          autoBackupTimer = setTimeout(async () => {
-            await doAutoBackup(retention)
-            // 之后按间隔定时
-            autoBackupTimer = setInterval(
-              () => doAutoBackup(retention),
-              intervalHours * 3600 * 1000,
-            )
-          }, remaining)
-          return
-        }
-      }
-    }
-
-    // 需要立即备份
-    await doAutoBackup(retention)
-    // 设置定时
-    autoBackupTimer = setInterval(() => doAutoBackup(retention), intervalHours * 3600 * 1000)
-  } catch (e: unknown) {
-    // 自动备份初始化失败，首次通知用户
-    if (!autoBackupErrorNotified) {
-      autoBackupErrorNotified = true
-      showNotification({
-        type: 'warning',
-        message: `${t('settings.autoBackupFailed')}: ${parseError(e)}`,
-        duration: 5000,
-      })
-    }
-  }
-}
-
-const doAutoBackup = async (retention: number) => {
-  try {
-    const filename = await backupApi.autoBackup()
-    await backupApi.cleanupOldBackups(retention)
-    autoBackupErrorNotified = false // 成功后重置，下次失败可再通知
-
-    // 云备份：上传到云端
-    try {
-      const settings = await settingsApi.getAll()
-      if (settings.cloudBackupEnabled === '1' && settings.cloudBackupProvider) {
-        await cloudBackupApi.uploadToCloud(filename)
-        const cloudRetention = parseInt(settings.cloudBackupRetention || '10')
-        await cloudBackupApi.cleanupBackups(cloudRetention)
-      }
-    } catch (e: unknown) {
-      // 云备份失败不影响本地备份成功，仅警告一次
-      if (!autoBackupErrorNotified) {
-        showNotification({
-          type: 'warning',
-          message: `${t('settings.cloudBackupUploadFailed')}: ${parseError(e)}`,
-          duration: 5000,
-        })
-      }
-    }
-  } catch (e: unknown) {
-    if (!autoBackupErrorNotified) {
-      autoBackupErrorNotified = true
-      showNotification({
-        type: 'warning',
-        message: `${t('settings.autoBackupFailed')}: ${parseError(e)}`,
-        duration: 5000,
-      })
-    }
-  }
-}
-
-// Tauri 事件监听只注册一次，避免切换 Profile 后重复弹窗或重复通知
-let mainModeListenersInitialized = false
-const mainModeUnlisteners: Array<() => void> = []
-
-/** 进入主应用模式后的初始化 */
-const enterMainMode = async () => {
-  appMode.value = 'main'
-
-  // 初始化数据
-  await loadShortcuts()
-  await initializeNotes()
-
-  if (!mainModeListenersInitialized) {
-    mainModeListenersInitialized = true
-
-    // 桌面端：窗口关闭时最小化到托盘（Tauri 平台特性）
-    if (!isTauriMobile.value) {
-      const currentWindow = getCurrentWindow()
-      mainModeUnlisteners.push(
-        await currentWindow.onCloseRequested(async (event) => {
-          event.preventDefault()
-          if (appStore.isDirty) {
-            const confirmed = await ask(t('editor.unsavedChanges.message'), {
-              title: t('editor.unsavedChanges.title'),
-              kind: 'warning',
-            })
-            if (!confirmed) return
-          }
-          await currentWindow.hide()
-        }),
-      )
-    }
-
-    // 监听菜单栏事件
-    mainModeUnlisteners.push(await listen('menu-help-manual', () => openHelp()))
-    mainModeUnlisteners.push(
-      await listen('menu-check-update', () => updateCheckerRef.value?.checkForUpdates()),
-    )
-    mainModeUnlisteners.push(
-      await listen('menu-switch-profile', () => {
-        if (appMode.value === 'main') switchToProfileSelector()
-      }),
-    )
-
-    // Git 远程同步结果（连接时同步 / 提交后自动推送）
-    mainModeUnlisteners.push(
-      await listen<{ ok: boolean; operation: string; code?: string; message: string }>(
-        'git-sync-result',
-        (event) => {
-          const p = event.payload
-          if (p.ok) {
-            showNotification({
-              type: 'success',
-              message:
-                p.operation === 'push' ? t('setup.gitPushSuccess') : t('setup.gitSyncSuccess'),
-            })
-          } else if (p.code) {
-            const key = `errorCodes.${p.code}`
-            showNotification({
-              type: 'error',
-              message: te(key) ? t(key, [p.message]) : t('errorCodes.GIT_SYNC_FAILED', [p.message]),
-            })
-          }
-        },
-      ),
-    )
-  }
-
-  // 启动自动备份
-  startAutoBackup()
-
-  // 检查启动锁屏
-  await checkStartupLock()
-  setupMinimizeListener()
-
-  // 初始化屏保
-  await checkScreenSaverStartup()
-}
-
-const initApp = async () => {
-  try {
-    const needsSetup = await profileApi.checkSetupNeeded()
-    if (needsSetup) {
-      appMode.value = 'setup'
-      return
-    }
-
-    const profiles = await profileApi.listProfiles()
-    hasExistingProfiles.value = profiles.length > 0
-    const index = await profileApi.getProfileIndex()
-
-    if (profiles.length > 1 && !index.autoConnect) {
-      appMode.value = 'select'
-      return
-    }
-  } catch (err: unknown) {
-    const shouldRetry = await ask(`${t('error.startupErrorMessage')}\n\n${parseError(err)}`, {
-      title: t('error.startupError'),
-      kind: 'error',
-      okLabel: t('common.retry'),
-      cancelLabel: t('common.close'),
-    })
-    if (shouldRetry) {
-      await initApp()
-    } else {
-      await getCurrentWindow().close()
-    }
-    return
-  }
-
-  await enterMainMode()
-}
-
-// 检测是否运行在屏保独立窗口中
-const isScreenSaverWindow =
-  new URLSearchParams(window.location.search).get('mode') === 'screensaver'
-
-// 辅助显示器：URL 中带有 monitor=N（N > 0）参数
-// 仅显示纯色背景，不加载屏保 UI 组件
-const monitorIdx = parseInt(new URLSearchParams(window.location.search).get('monitor') || '0')
-const isSecondaryMonitor = isScreenSaverWindow && monitorIdx > 0
-
-// 屏保窗口：仅初始化屏保，跳过数据库等全部初始化
-onMounted(() => {
-  if (isScreenSaverWindow) {
-    checkScreenSaverStartup()
-    return
-  }
-  initApp()
+// -------------------- 快捷键与命令面板 --------------------
+const { loadShortcuts, paletteCommands } = useAppShortcuts({
+  appMode,
+  layoutOverride,
+  setLayoutOverride,
+  editMode,
+  activeNote,
+  activeNoteData,
+  sidebarCollapsed,
+  commandPaletteVisible,
+  settingsDialogVisible,
+  trashDialogVisible,
+  backupDialogVisible,
+  templateDialogVisible,
+  logDialogVisible,
+  updateCheckerRef,
+  saveNote,
+  cancelEdit,
+  deleteNote,
+  handleCreateNote,
+  handleSaveAsTemplate,
+  switchToProfileSelector,
+  lock,
+  openHelp,
 })
 
-onUnmounted(() => {
-  if (autoBackupTimer) {
-    clearInterval(autoBackupTimer)
-    autoBackupTimer = null
-  }
-  mainModeUnlisteners.forEach((unlisten) => unlisten())
-  mainModeUnlisteners.length = 0
-  mainModeListenersInitialized = false
+// -------------------- 自动备份 --------------------
+const { startAutoBackup, restartAutoBackup } = useAutoBackup(t)
+
+// -------------------- 应用生命周期 --------------------
+const { isScreenSaverWindow, isSecondaryMonitor, enterMainMode } = useAppLifecycle({
+  appMode,
+  hasExistingProfiles,
+  isTauriMobile,
+  updateCheckerRef,
+  isDirty: () => appStore.isDirty,
+  startAutoBackup,
+  loadShortcuts,
+  initializeNotes,
+  checkStartupLock,
+  setupMinimizeListener,
+  checkScreenSaverStartup,
+  switchToProfileSelector,
+  openHelp,
 })
 </script>
-
 <style scoped>
 /* 加载屏 */
 .loading-screen {

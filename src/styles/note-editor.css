@@ -1,0 +1,207 @@
+.editor-main {
+  padding: 1rem 1rem 0.5rem;
+}
+
+@media (min-width: 640px) {
+  .editor-main {
+    padding: 1rem 1.5rem 0.5rem;
+  }
+}
+
+.tiptap-editor,
+.tiptap-editor-edit {
+  position: absolute;
+  inset: 0;
+  padding: 1rem 1rem;
+  overflow-y: auto;
+  caret-color: var(--color-primary);
+}
+
+@media (min-width: 640px) {
+  .tiptap-editor,
+  .tiptap-editor-edit {
+    padding: 1rem 1.5rem;
+  }
+}
+
+.tiptap-editor:focus {
+  outline: none;
+}
+
+/* 占位符样式 */
+:deep(.ProseMirror p.is-editor-empty:first-child::before) {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--color-text-disabled);
+  pointer-events: none;
+  height: 0;
+}
+
+/* NoteEditor 特有覆盖样式 */
+:deep(.ProseMirror p) {
+  min-height: 1.6em;
+}
+
+:deep(.ProseMirror p:empty::before) {
+  content: '\00a0';
+}
+
+:deep(.ProseMirror blockquote) {
+  border-left-color: var(--color-primary);
+  color: var(--color-text-secondary);
+}
+
+:deep(.ProseMirror code) {
+  background: var(--color-bg-tertiary);
+  padding: 0.2rem 0.4rem;
+  font-family:
+    ui-monospace, SFMono-Regular, 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 0.9em;
+}
+
+:deep(.ProseMirror pre) {
+  background: var(--color-code-block-bg);
+  color: var(--color-code-block-text);
+  padding: 1rem;
+  border-radius: 0.75rem;
+  font-family:
+    ui-monospace, SFMono-Regular, 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace;
+  margin: 1rem 0;
+}
+
+:deep(.ProseMirror pre code) {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  border-radius: 0;
+  font-size: 0.875rem;
+}
+
+:deep(.ProseMirror table) {
+  table-layout: fixed;
+  margin: 1rem 0;
+  overflow: hidden;
+}
+
+:deep(.ProseMirror th),
+:deep(.ProseMirror td) {
+  min-width: 1em;
+  border-color: var(--color-border);
+  padding: 6px 10px;
+  vertical-align: top;
+  box-sizing: border-box;
+  position: relative;
+}
+
+:deep(.ProseMirror th) {
+  background-color: var(--color-bg-secondary);
+  font-weight: bold;
+}
+
+:deep(.ProseMirror img) {
+  border-radius: 0.75rem;
+  margin: 1rem 0;
+  display: block;
+}
+
+/* 任务列表覆盖样式 */
+:deep(.ProseMirror ul[data-type='taskList'] li > label) {
+  user-select: none;
+  margin-right: 0.75rem;
+}
+
+:deep(.ProseMirror ul[data-type='taskList'] li > label input[type='checkbox']) {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--color-primary);
+}
+
+/* 表格选中样式 */
+:deep(.ProseMirror .selectedCell) {
+  background-color: var(--color-info-light);
+}
+
+:deep(.ProseMirror .column-resize-handle) {
+  background-color: var(--color-info);
+  width: 4px;
+  cursor: col-resize;
+}
+
+:deep(.ProseMirror .tableWrapper) {
+  overflow-x: auto;
+  margin-bottom: 0.75rem;
+}
+
+/* Markdown 源码编辑器样式（单面板模式） */
+.markdown-source {
+  width: 100%;
+  height: 100%;
+  padding: 1.5rem;
+  border: none;
+  caret-color: var(--color-primary);
+  outline: none;
+  resize: none;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.6;
+  background-color: var(--color-code-bg);
+  color: var(--color-code-text);
+  overflow-y: auto;
+}
+
+.markdown-source::placeholder {
+  color: var(--color-code-placeholder);
+}
+
+.markdown-source:focus {
+  outline: none;
+}
+
+/* 搜索结果高亮样式 */
+:deep(.ProseMirror .search-result) {
+  background-color: var(--color-warning-light);
+  border-radius: 2px;
+}
+
+:deep(.ProseMirror .search-result-current) {
+  background-color: var(--color-warning);
+  color: white;
+}
+
+/* 图片懒加载占位符样式 */
+:deep(.ProseMirror img.lazy-image:not([src])),
+:deep(.ProseMirror img.lazy-image[src='']) {
+  background: linear-gradient(
+    90deg,
+    var(--color-bg-tertiary) 25%,
+    var(--color-border) 50%,
+    var(--color-bg-tertiary) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  min-height: 100px;
+  border-radius: 0.75rem;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* 图片加载完成后的过渡效果 */
+:deep(.ProseMirror img.lazy-image[src]:not([src=''])) {
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
