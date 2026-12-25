@@ -1,0 +1,39 @@
+name: MCP L1 Regression
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'scripts/test/mcp_regression.py'
+      - '.github/workflows/mcp-regression.yml'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  mcp-regression:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+
+      - name: Build MCP server binary
+        run: cargo build --release -p enote-mcp
+
+      - name: Run L1 regression suite
+        run: python3 scripts/test/mcp_regression.py --bin target/release/enote-mcp --json mcp-regression.json
+
+      - name: Upload test result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcp-regression-result
+          path: mcp-regression.json
+          if-no-files-found: ignore
