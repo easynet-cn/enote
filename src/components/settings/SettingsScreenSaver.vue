@@ -6,7 +6,7 @@ import { readFile } from '@tauri-apps/plugin-fs'
 import { imageApi } from '../../api/note'
 import { useScreenSaver } from '../../composables/useScreenSaver'
 import { showNotification } from '../ui/notification'
-import { AppSelect } from '../ui'
+import { AppSelect, AppToggle } from '../ui'
 import type { AppSelectOption } from '../ui'
 
 const { t } = useI18n()
@@ -36,6 +36,7 @@ const emit = defineEmits<{
 }>()
 
 const selectingImage = ref(false)
+const showAdvanced = ref(false)
 
 const idleTimeoutOptions = computed<AppSelectOption[]>(() => [
   { value: '30', label: t('settings.screenSaverMinutes', { n: 30 }) },
@@ -53,9 +54,9 @@ const durationOptions = computed<AppSelectOption[]>(() => [
   { value: '0', label: t('settings.screenSaverDurationUnlimited') },
 ])
 
-const toggleEnabled = async () => {
-  enabledModel.value = !enabledModel.value
-  await setEnabled(enabledModel.value)
+const handleToggleEnabled = async (value: boolean) => {
+  enabledModel.value = value
+  await setEnabled(value)
   emit('save')
 }
 
@@ -108,60 +109,66 @@ const handleClearImage = () => {
 </script>
 
 <template>
-  <div>
-    <h3 class="text-sm font-semibold text-content-secondary mb-3">
-      {{ t('settings.screenSaver') }}
-    </h3>
-    <div class="space-y-4">
-      <!-- 启用开关 -->
+  <div class="space-y-3">
+    <!-- 启用开关 -->
+    <div class="flex items-center justify-between">
+      <div>
+        <label class="text-sm text-content-secondary">{{ t('settings.screenSaverEnabled') }}</label>
+        <p class="text-xs text-content-tertiary mt-0.5">
+          {{ t('settings.screenSaverEnabledDesc') }}
+        </p>
+      </div>
+      <AppToggle :model-value="enabledModel" @update:model-value="handleToggleEnabled" />
+    </div>
+
+    <template v-if="enabledModel">
+      <!-- 空闲触发时间 -->
       <div class="flex items-center justify-between">
-        <div>
-          <label class="text-sm text-content-secondary">{{
-            t('settings.screenSaverEnabled')
-          }}</label>
-          <p class="text-xs text-content-tertiary mt-0.5">
-            {{ t('settings.screenSaverEnabledDesc') }}
-          </p>
-        </div>
-        <button
-          @click="toggleEnabled"
-          class="relative w-10 h-5 rounded-full transition-colors shrink-0"
-          :class="enabledModel ? 'bg-indigo-600' : 'bg-slate-300'"
-        >
-          <span
-            class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform shadow-sm"
-            :class="enabledModel ? 'translate-x-5' : ''"
-          />
-        </button>
+        <label class="text-sm text-content-secondary">{{
+          t('settings.screenSaverIdleTime')
+        }}</label>
+        <AppSelect
+          v-model="idleTimeoutModel"
+          :options="idleTimeoutOptions"
+          size="sm"
+          @change="handleIdleTimeoutChange"
+        />
       </div>
 
-      <template v-if="enabledModel">
-        <!-- 空闲触发时间 -->
-        <div class="flex items-center justify-between">
-          <label class="text-sm text-content-secondary">{{
-            t('settings.screenSaverIdleTime')
-          }}</label>
-          <AppSelect
-            v-model="idleTimeoutModel"
-            :options="idleTimeoutOptions"
-            size="sm"
-            @change="handleIdleTimeoutChange"
-          />
-        </div>
+      <!-- 持续时长 -->
+      <div class="flex items-center justify-between">
+        <label class="text-sm text-content-secondary">{{
+          t('settings.screenSaverDuration')
+        }}</label>
+        <AppSelect
+          v-model="durationModel"
+          :options="durationOptions"
+          size="sm"
+          @change="handleDurationChange"
+        />
+      </div>
 
-        <!-- 持续时长 -->
-        <div class="flex items-center justify-between">
-          <label class="text-sm text-content-secondary">{{
-            t('settings.screenSaverDuration')
-          }}</label>
-          <AppSelect
-            v-model="durationModel"
-            :options="durationOptions"
-            size="sm"
-            @change="handleDurationChange"
-          />
-        </div>
+      <!-- 外观设置折叠区 -->
+      <button
+        type="button"
+        class="flex w-full items-center justify-between rounded-lg bg-surface-dim px-3 py-2 text-xs text-content-secondary transition-colors hover:text-content"
+        :aria-expanded="showAdvanced"
+        @click="showAdvanced = !showAdvanced"
+      >
+        <span>{{ t('settings.screenSaverAdvanced') }}</span>
+        <svg
+          class="h-4 w-4 transition-transform"
+          :class="showAdvanced ? 'rotate-180' : ''"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
 
+      <template v-if="showAdvanced">
         <!-- 底色 -->
         <div class="flex items-center justify-between">
           <label class="text-sm text-content-secondary">{{
@@ -243,6 +250,6 @@ const handleClearImage = () => {
           </div>
         </div>
       </template>
-    </div>
+    </template>
   </div>
 </template>

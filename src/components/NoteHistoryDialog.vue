@@ -183,6 +183,7 @@ import { useI18n } from 'vue-i18n'
 import { Clock } from '@lucide/vue'
 import { ContentType, NoteHistory } from '../types'
 import { diffHtml, diffText } from '../utils/diff'
+import DOMPurify from 'dompurify'
 import TipTapEditor from './TipTapEditor.vue'
 import HistoryTableSkeleton from './HistoryTableSkeleton.vue'
 import { Dialog, Pagination } from './ui'
@@ -240,10 +241,12 @@ const viewModes = computed(() => [
 ])
 
 const diffResult = computed(() => {
-  if (viewContentType.value === ContentType.Markdown) {
-    return diffText(viewOldContent.value, viewNewContent.value)
-  }
-  return diffHtml(viewOldContent.value, viewNewContent.value)
+  const raw =
+    viewContentType.value === ContentType.Markdown
+      ? diffText(viewOldContent.value, viewNewContent.value)
+      : diffHtml(viewOldContent.value, viewNewContent.value)
+  // 历史内容可能包含原始 HTML 片段，渲染前统一消毒，同时保留 diff 标记
+  return DOMPurify.sanitize(raw, { ADD_TAGS: ['ins', 'del'], ADD_ATTR: ['class'] })
 })
 
 interface ShowRow {

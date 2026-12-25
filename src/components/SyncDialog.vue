@@ -213,12 +213,22 @@
       </div>
     </template>
   </Dialog>
+
+  <!-- 覆盖同步确认 -->
+  <ConfirmDialog
+    v-model="overwriteConfirm"
+    :title="t('sync.startSync')"
+    :message="t('sync.confirmOverwrite')"
+    type="danger"
+    :confirm-text="t('common.confirm')"
+    @confirm="doStartSync"
+  />
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Dialog, Button, AppSelect } from './ui'
+import { Dialog, Button, AppSelect, ConfirmDialog } from './ui'
 import type { AppSelectOption } from './ui'
 import SyncResultDialog from './SyncResultDialog.vue'
 import { useSync } from '../composables/useSync'
@@ -382,11 +392,17 @@ async function handleTargetChange() {
   }
 }
 
-async function handleStartSync() {
-  if (syncMode.value === 'overwrite') {
-    if (!confirm(t('sync.confirmOverwrite'))) return
-  }
+const overwriteConfirm = ref(false)
 
+function handleStartSync() {
+  if (syncMode.value === 'overwrite') {
+    overwriteConfirm.value = true
+    return
+  }
+  void doStartSync()
+}
+
+async function doStartSync() {
   await startSync(
     {
       targetProfileId: targetProfileId.value,

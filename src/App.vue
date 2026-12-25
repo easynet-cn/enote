@@ -180,6 +180,14 @@
       <!-- 锁屏 -->
       <LockScreen :visible="isLocked" @unlocked="unlock" />
 
+      <!-- 未保存更改拦截 -->
+      <UnsavedChangesDialog
+        v-model="unsavedDialogVisible"
+        @save="resolveUnsaved('save')"
+        @discard="resolveUnsaved('discard')"
+        @cancel="resolveUnsaved('cancel')"
+      />
+
       <!-- 自动更新检查 -->
       <UpdateChecker ref="updateCheckerRef" />
     </div>
@@ -187,7 +195,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, markRaw, defineAsyncComponent } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, markRaw, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
@@ -212,6 +220,7 @@ import AppSidebar from './components/AppSidebar.vue'
 import NoteList from './components/NoteList.vue'
 import NoteEditor from './components/NoteEditor.vue'
 import ErrorBoundary from './components/ui/ErrorBoundary.vue'
+import UnsavedChangesDialog from './components/UnsavedChangesDialog.vue'
 import { openHelpInNewWindow } from './utils/multiWindow'
 // 启动模式组件懒加载 —— 仅在特定启动模式下才需要
 const SetupWizard = defineAsyncComponent(() => import('./components/SetupWizard.vue'))
@@ -348,11 +357,13 @@ const onSetupComplete = async () => {
 // 是否可以关闭 ProfileSelector 返回主界面（从设置进入时可以，首次启动时不行）
 const canCloseSelector = ref(false)
 
-const switchToProfileSelector = () => {
+const doSwitchToProfileSelector = () => {
   hasExistingProfiles.value = true
   canCloseSelector.value = true
   appMode.value = 'select'
 }
+
+const switchToProfileSelector = () => guardUnsavedChanges(doSwitchToProfileSelector)
 
 const returnToMain = async () => {
   await enterMainMode()
@@ -360,7 +371,7 @@ const returnToMain = async () => {
 
 const editProfileData = ref<(ProfileConfig & { id: string }) | undefined>(undefined)
 
-const onEditProfile = async (profileId: string) => {
+const doEditProfile = async (profileId: string) => {
   try {
     const config = await profileApi.getProfile(profileId)
     editProfileData.value = { ...config, id: profileId }
@@ -369,6 +380,8 @@ const onEditProfile = async (profileId: string) => {
     showError(e)
   }
 }
+
+const onEditProfile = (profileId: string) => guardUnsavedChanges(() => doEditProfile(profileId))
 
 // 锁屏
 const { isLocked, lock, unlock, checkStartupLock, setupMinimizeListener } = useLockScreen()
@@ -510,6 +523,39 @@ const {
   initialize: initializeNotes,
 } = useNotes()
 
+// -------------------- 未保存更改拦截 --------------------
+const unsavedDialogVisible = ref(false)
+let pendingUnsavedAction: (() => void | Promise<void>) | null = null
+
+watch(unsavedDialogVisible, (visible) => {
+  if (!visible) pendingUnsavedAction = null
+})
+
+/** 在可能丢弃编辑缓冲区的操作前进行脏检查 */
+function guardUnsavedChanges(action: () => void | Promise<void>) {
+  if (!appStore.isDirty) {
+    void action()
+    return
+  }
+  pendingUnsavedAction = action
+  unsavedDialogVisible.value = true
+}
+
+const resolveUnsaved = async (choice: 'save' | 'discard' | 'cancel') => {
+  const action = pendingUnsavedAction
+  pendingUnsavedAction = null
+  unsavedDialogVisible.value = false
+  if (!action || choice === 'cancel') return
+  if (choice === 'save') {
+    await saveNote()
+    // 保存失败时 isDirty 仍为 true，保留编辑态避免静默丢数据
+    if (appStore.isDirty) return
+  } else {
+    cancelEdit()
+  }
+  await action()
+}
+
 // 拖拽排序
 const handleReorderNotebooks = async (orders: [string, number][]) => {
   try {
@@ -562,30 +608,38 @@ const handleToggleStar = async (noteId: string) => {
 // ============================================================================
 
 const handleSelectNotebook = (id: string) => {
-  mainView.value = 'notes'
-  setActiveNotebook(id)
-  closeSidebar()
-  if (isMobileLayout.value) mobileView.value = 'list'
+  guardUnsavedChanges(() => {
+    mainView.value = 'notes'
+    setActiveNotebook(id)
+    closeSidebar()
+    if (isMobileLayout.value) mobileView.value = 'list'
+  })
 }
 
 const handleSelectTag = (id: string) => {
-  mainView.value = 'notes'
-  setActiveTag(id)
-  closeSidebar()
-  if (isMobileLayout.value) mobileView.value = 'list'
+  guardUnsavedChanges(() => {
+    mainView.value = 'notes'
+    setActiveTag(id)
+    closeSidebar()
+    if (isMobileLayout.value) mobileView.value = 'list'
+  })
 }
 
 const handleSelectNote = (id: string) => {
-  mainView.value = 'notes'
-  setActiveNote(id)
-  if (isMobileLayout.value) mobileView.value = 'editor'
+  guardUnsavedChanges(() => {
+    mainView.value = 'notes'
+    setActiveNote(id)
+    if (isMobileLayout.value) mobileView.value = 'editor'
+  })
 }
 
 const handleCreateNote = () => {
-  mainView.value = 'notes'
-  createNewNote()
-  closeSidebar()
-  if (isMobileLayout.value) mobileView.value = 'editor'
+  guardUnsavedChanges(() => {
+    mainView.value = 'notes'
+    createNewNote()
+    closeSidebar()
+    if (isMobileLayout.value) mobileView.value = 'editor'
+  })
 }
 
 const handleEditorBack = () => {
@@ -594,15 +648,17 @@ const handleEditorBack = () => {
 
 // 使用模板创建新笔记
 const handleUseTemplate = (template: import('./types').NoteTemplate) => {
-  templateDialogVisible.value = false
-  createNewNote(template.contentType)
-  // 将模板内容填入新笔记
-  if (template.content) {
-    updateNoteContent(template.content)
-  }
-  if (template.name) {
-    updateNoteTitle(template.name)
-  }
+  guardUnsavedChanges(() => {
+    templateDialogVisible.value = false
+    createNewNote(template.contentType)
+    // 将模板内容填入新笔记
+    if (template.content) {
+      updateNoteContent(template.content)
+    }
+    if (template.name) {
+      updateNoteTitle(template.name)
+    }
+  })
 }
 
 // 将当前笔记存为模板
@@ -647,7 +703,7 @@ const shortcutHandlerMap: Record<string, () => void> = {
   'save-note': () => {
     if (editMode.value && activeNote.value) saveNote()
   },
-  'new-note': () => createNewNote(),
+  'new-note': () => handleCreateNote(),
   'edit-note': () => {
     if (activeNote.value && !editMode.value) editMode.value = true
   },
@@ -673,6 +729,19 @@ const shortcutHandlerMap: Record<string, () => void> = {
 const shortcutHandlers = computed(() => buildHandlers(shortcutHandlerMap))
 useKeyboardShortcuts(shortcutHandlers)
 
+/** 切换主题并持久化，与设置页主题下拉保持一致 */
+const toggleTheme = async () => {
+  try {
+    const settings = await settingsApi.getAll()
+    const current = settings.theme || 'light'
+    const next = current === 'dark' ? 'light' : 'dark'
+    await settingsApi.save({ theme: next })
+    document.documentElement.setAttribute('data-theme', next)
+  } catch (e: unknown) {
+    showError(e)
+  }
+}
+
 // 命令面板命令列表（快捷键显示从配置读取）
 const paletteCommands = computed<PaletteCommand[]>(() => [
   {
@@ -681,7 +750,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => [
     icon: markRaw(Plus),
     category: t('commandPalette.categories.notes'),
     shortcut: getBindingText('new-note'),
-    handler: () => createNewNote(),
+    handler: () => handleCreateNote(),
   },
   {
     id: 'save-note',
@@ -727,11 +796,7 @@ const paletteCommands = computed<PaletteCommand[]>(() => [
     name: t('commandPalette.commands.toggleDarkMode'),
     icon: markRaw(document.documentElement.getAttribute('data-theme') === 'dark' ? Sun : Moon),
     category: t('commandPalette.categories.view'),
-    handler: () => {
-      const current = document.documentElement.getAttribute('data-theme')
-      const next = current === 'dark' ? 'light' : 'dark'
-      document.documentElement.setAttribute('data-theme', next)
-    },
+    handler: () => toggleTheme(),
   },
   {
     id: 'open-settings',
@@ -951,6 +1016,10 @@ const doAutoBackup = async (retention: number) => {
   }
 }
 
+// Tauri 事件监听只注册一次，避免切换 Profile 后重复弹窗或重复通知
+let mainModeListenersInitialized = false
+const mainModeUnlisteners: Array<() => void> = []
+
 /** 进入主应用模式后的初始化 */
 const enterMainMode = async () => {
   appMode.value = 'main'
@@ -959,48 +1028,61 @@ const enterMainMode = async () => {
   await loadShortcuts()
   await initializeNotes()
 
-  // 桌面端：窗口关闭时最小化到托盘（Tauri 平台特性）
-  if (!isTauriMobile.value) {
-    const currentWindow = getCurrentWindow()
-    await currentWindow.onCloseRequested(async (event) => {
-      event.preventDefault()
-      if (appStore.isDirty) {
-        const confirmed = await ask(t('editor.unsavedChanges.message'), {
-          title: t('editor.unsavedChanges.title'),
-          kind: 'warning',
-        })
-        if (!confirmed) return
-      }
-      await currentWindow.hide()
-    })
+  if (!mainModeListenersInitialized) {
+    mainModeListenersInitialized = true
+
+    // 桌面端：窗口关闭时最小化到托盘（Tauri 平台特性）
+    if (!isTauriMobile.value) {
+      const currentWindow = getCurrentWindow()
+      mainModeUnlisteners.push(
+        await currentWindow.onCloseRequested(async (event) => {
+          event.preventDefault()
+          if (appStore.isDirty) {
+            const confirmed = await ask(t('editor.unsavedChanges.message'), {
+              title: t('editor.unsavedChanges.title'),
+              kind: 'warning',
+            })
+            if (!confirmed) return
+          }
+          await currentWindow.hide()
+        }),
+      )
+    }
+
+    // 监听菜单栏事件
+    mainModeUnlisteners.push(await listen('menu-help-manual', () => openHelp()))
+    mainModeUnlisteners.push(
+      await listen('menu-check-update', () => updateCheckerRef.value?.checkForUpdates()),
+    )
+    mainModeUnlisteners.push(
+      await listen('menu-switch-profile', () => {
+        if (appMode.value === 'main') switchToProfileSelector()
+      }),
+    )
+
+    // Git 远程同步结果（连接时同步 / 提交后自动推送）
+    mainModeUnlisteners.push(
+      await listen<{ ok: boolean; operation: string; code?: string; message: string }>(
+        'git-sync-result',
+        (event) => {
+          const p = event.payload
+          if (p.ok) {
+            showNotification({
+              type: 'success',
+              message:
+                p.operation === 'push' ? t('setup.gitPushSuccess') : t('setup.gitSyncSuccess'),
+            })
+          } else if (p.code) {
+            const key = `errorCodes.${p.code}`
+            showNotification({
+              type: 'error',
+              message: te(key) ? t(key, [p.message]) : t('errorCodes.GIT_SYNC_FAILED', [p.message]),
+            })
+          }
+        },
+      ),
+    )
   }
-
-  // 监听菜单栏事件
-  listen('menu-help-manual', () => openHelp())
-  listen('menu-check-update', () => updateCheckerRef.value?.checkForUpdates())
-  listen('menu-switch-profile', () => {
-    if (appMode.value === 'main') switchToProfileSelector()
-  })
-
-  // Git 远程同步结果（连接时同步 / 提交后自动推送）
-  listen<{ ok: boolean; operation: string; code?: string; message: string }>(
-    'git-sync-result',
-    (event) => {
-      const p = event.payload
-      if (p.ok) {
-        showNotification({
-          type: 'success',
-          message: p.operation === 'push' ? t('setup.gitPushSuccess') : t('setup.gitSyncSuccess'),
-        })
-      } else if (p.code) {
-        const key = `errorCodes.${p.code}`
-        showNotification({
-          type: 'error',
-          message: te(key) ? t(key, [p.message]) : t('errorCodes.GIT_SYNC_FAILED', [p.message]),
-        })
-      }
-    },
-  )
 
   // 启动自动备份
   startAutoBackup()
@@ -1070,6 +1152,9 @@ onUnmounted(() => {
     clearInterval(autoBackupTimer)
     autoBackupTimer = null
   }
+  mainModeUnlisteners.forEach((unlisten) => unlisten())
+  mainModeUnlisteners.length = 0
+  mainModeListenersInitialized = false
 })
 </script>
 

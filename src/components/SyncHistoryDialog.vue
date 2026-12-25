@@ -105,13 +105,33 @@
       </div>
     </template>
   </Dialog>
+
+  <!-- 删除单条日志确认 -->
+  <ConfirmDialog
+    v-model="deleteLogConfirm"
+    :title="t('common.delete')"
+    :message="t('sync.confirmDelete')"
+    type="danger"
+    :confirm-text="t('common.delete')"
+    @confirm="confirmDeleteLog"
+  />
+
+  <!-- 清空日志确认 -->
+  <ConfirmDialog
+    v-model="clearAllConfirm"
+    :title="t('sync.clearAll')"
+    :message="t('sync.confirmClearAll')"
+    type="danger"
+    :confirm-text="t('common.confirm')"
+    @confirm="doClearAll"
+  />
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft } from '@lucide/vue'
-import { Dialog, Button, Pagination } from './ui'
+import { Dialog, Button, Pagination, ConfirmDialog } from './ui'
 import { showNotification } from './ui/notification'
 import { showError } from '../utils/errorHandler'
 import SyncResultDialog from './SyncResultDialog.vue'
@@ -148,13 +168,27 @@ watch(visible, (v) => {
   }
 })
 
-async function handleDelete(log: SyncLog) {
-  if (!confirm(t('sync.confirmDelete'))) return
-  await deleteLog(log.id)
+const deleteLogConfirm = ref(false)
+const clearAllConfirm = ref(false)
+let pendingDeleteLogId: number | null = null
+
+function handleDelete(log: SyncLog) {
+  pendingDeleteLogId = log.id
+  deleteLogConfirm.value = true
 }
 
-async function handleClearAll() {
-  if (!confirm(t('sync.confirmClearAll'))) return
+async function confirmDeleteLog() {
+  if (pendingDeleteLogId === null) return
+  const id = pendingDeleteLogId
+  pendingDeleteLogId = null
+  await deleteLog(id)
+}
+
+function handleClearAll() {
+  clearAllConfirm.value = true
+}
+
+async function doClearAll() {
   await clearAll()
 }
 

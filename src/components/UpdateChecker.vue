@@ -34,7 +34,10 @@
     </div>
 
     <template #footer>
-      <div class="flex justify-end gap-3">
+      <div class="flex justify-end gap-2">
+        <button v-if="!downloading" class="btn btn-ghost" @click="ignoreCurrentVersion">
+          {{ t('updater.ignoreVersion') }}
+        </button>
         <button v-if="!downloading" class="btn btn-secondary" @click="showDialog = false">
           {{ t('updater.later') }}
         </button>
@@ -55,6 +58,7 @@ import { check, type Update } from '@tauri-apps/plugin-updater'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { ArrowUpCircle, Download, Loader2 } from '@lucide/vue'
 import { getVersion } from '@tauri-apps/api/app'
+import DOMPurify from 'dompurify'
 import BaseDialog from './ui/BaseDialog.vue'
 import { showNotification } from './ui/notification'
 import { logger } from '../utils/logger'
@@ -69,6 +73,8 @@ const downloading = ref(false)
 const downloadPercent = ref(0)
 
 let pendingUpdate: Update | null = null
+
+const IGNORED_VERSION_KEY = 'enote_ignored_update_version'
 
 onMounted(async () => {
   currentVersion.value = await getVersion()
@@ -85,9 +91,14 @@ async function checkForUpdates(manual = true) {
   try {
     const update = await check()
     if (update) {
+      // 自动检查时尊重用户「忽略此版本」，手动检查仍会展示
+      if (!manual && localStorage.getItem(IGNORED_VERSION_KEY) === update.version) {
+        logger.info('updater', 'check', `Ignored update v${update.version}`)
+        return
+      }
       pendingUpdate = update
       newVersion.value = update.version
-      releaseNotes.value = update.body ?? ''
+      releaseNotes.value = DOMPurify.sanitize(update.body ?? '')
       showDialog.value = true
       logger.info('updater', 'found', `New version available: ${update.version}`)
     } else {
@@ -108,6 +119,13 @@ async function checkForUpdates(manual = true) {
       })
     }
   }
+}
+
+function ignoreCurrentVersion() {
+  if (pendingUpdate) {
+    localStorage.setItem(IGNORED_VERSION_KEY, pendingUpdate.version)
+  }
+  showDialog.value = false
 }
 
 async function handleUpdate() {
@@ -254,5 +272,15 @@ defineExpose({ checkForUpdates })
 .btn-secondary:hover {
   background: var(--color-bg-quaternary, var(--color-bg-tertiary));
   color: var(--color-text-primary);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--color-text-tertiary);
+}
+
+.btn-ghost:hover {
+  background: var(--color-bg-secondary);
+  color: var(--color-text-secondary);
 }
 </style>

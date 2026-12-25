@@ -32,10 +32,17 @@ export const useEditorStore = defineStore('editor', () => {
     if (!editMode.value || !editingNote.value || !activeNote.value) return false
     const original = noteStore.getNoteById(activeNote.value)
     if (!original) return false
+    const current = editingNote.value
+    const currentTagIds = current.tags.map((tag) => tag.id).sort()
+    const originalTagIds = original.tags.map((tag) => tag.id).sort()
     return (
-      editingNote.value.title !== original.title ||
-      editingNote.value.content !== original.content ||
-      editingNote.value.contentType !== original.contentType
+      current.title !== original.title ||
+      current.content !== original.content ||
+      current.contentType !== original.contentType ||
+      current.notebookId !== original.notebookId ||
+      current.mcpAccess !== original.mcpAccess ||
+      currentTagIds.length !== originalTagIds.length ||
+      currentTagIds.some((id, index) => id !== originalTagIds[index])
     )
   })
 

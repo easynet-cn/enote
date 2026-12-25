@@ -71,8 +71,8 @@ const handleResetAllShortcuts = async () => {
 
 <template>
   <div>
-    <div class="flex items-center justify-between mb-3">
-      <h3 class="text-sm font-semibold text-content-secondary">
+    <div class="flex items-center justify-between">
+      <h3 class="text-sm font-semibold text-content">
         {{ t('settings.shortcutsTitle') }}
       </h3>
       <button

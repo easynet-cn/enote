@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backupApi } from '../../api/note'
 import { showNotification } from '../ui/notification'
-import { AppSelect } from '../ui'
+import { AppSelect, AppToggle } from '../ui'
 import type { AppSelectOption } from '../ui'
 
 const { t } = useI18n()
@@ -20,8 +20,8 @@ const emit = defineEmits<{
 const lastBackupName = ref('')
 const backingUp = ref(false)
 
-const toggleAutoBackup = () => {
-  autoBackupEnabled.value = !autoBackupEnabled.value
+const handleToggleAutoBackup = (value: boolean) => {
+  autoBackupEnabled.value = value
   emit('save')
   emit('backupSettingsChanged')
 }
@@ -74,64 +74,48 @@ defineExpose({ loadLastBackup })
 </script>
 
 <template>
-  <div>
-    <h3 class="text-sm font-semibold text-content-secondary mb-3">
-      {{ t('settings.autoBackup') }}
-    </h3>
-    <div class="space-y-4">
-      <!-- 启用自动备份 -->
-      <div class="flex items-center justify-between">
-        <label class="text-sm text-content-secondary">{{ t('settings.autoBackupEnabled') }}</label>
-        <button
-          @click="toggleAutoBackup"
-          class="relative w-10 h-5 rounded-full transition-colors"
-          :class="autoBackupEnabled ? 'bg-indigo-600' : 'bg-slate-300'"
-        >
-          <span
-            class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform shadow-sm"
-            :class="autoBackupEnabled ? 'translate-x-5' : ''"
-          />
-        </button>
-      </div>
+  <div class="space-y-3">
+    <!-- 启用自动备份 -->
+    <div class="flex items-center justify-between">
+      <label class="text-sm text-content-secondary">{{ t('settings.autoBackupEnabled') }}</label>
+      <AppToggle :model-value="autoBackupEnabled" @update:model-value="handleToggleAutoBackup" />
+    </div>
 
-      <!-- 备份间隔 -->
-      <div v-if="autoBackupEnabled" class="flex items-center justify-between">
-        <label class="text-sm text-content-secondary">{{ t('settings.autoBackupInterval') }}</label>
-        <AppSelect
-          v-model="autoBackupInterval"
-          :options="backupIntervalOptions"
-          size="sm"
-          @change="handleIntervalChange"
-        />
-      </div>
+    <!-- 备份间隔 -->
+    <div v-if="autoBackupEnabled" class="flex items-center justify-between">
+      <label class="text-sm text-content-secondary">{{ t('settings.autoBackupInterval') }}</label>
+      <AppSelect
+        v-model="autoBackupInterval"
+        :options="backupIntervalOptions"
+        size="sm"
+        @change="handleIntervalChange"
+      />
+    </div>
 
-      <!-- 保留份数 -->
-      <div v-if="autoBackupEnabled" class="flex items-center justify-between">
-        <label class="text-sm text-content-secondary">{{
-          t('settings.autoBackupRetention')
-        }}</label>
-        <AppSelect
-          v-model="autoBackupRetention"
-          :options="backupRetentionOptions"
-          size="sm"
-          @change="emit('save')"
-        />
-      </div>
+    <!-- 保留份数 -->
+    <div v-if="autoBackupEnabled" class="flex items-center justify-between">
+      <label class="text-sm text-content-secondary">{{ t('settings.autoBackupRetention') }}</label>
+      <AppSelect
+        v-model="autoBackupRetention"
+        :options="backupRetentionOptions"
+        size="sm"
+        @change="emit('save')"
+      />
+    </div>
 
-      <!-- 立即备份 + 上次备份 -->
-      <div class="flex items-center justify-between">
-        <span class="text-xs text-content-tertiary">
-          {{ t('settings.lastBackup') }}:
-          {{ lastBackupName || t('settings.never') }}
-        </span>
-        <button
-          @click="doBackupNow"
-          :disabled="backingUp"
-          class="px-3 py-1.5 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
-        >
-          {{ backingUp ? '...' : t('settings.backupNow') }}
-        </button>
-      </div>
+    <!-- 立即备份 + 上次备份 -->
+    <div class="flex items-center justify-between">
+      <span class="text-xs text-content-tertiary">
+        {{ t('settings.lastBackup') }}:
+        {{ lastBackupName || t('settings.never') }}
+      </span>
+      <button
+        @click="doBackupNow"
+        :disabled="backingUp"
+        class="px-3 py-1.5 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
+      >
+        {{ backingUp ? '...' : t('settings.backupNow') }}
+      </button>
     </div>
   </div>
 </template>

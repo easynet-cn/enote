@@ -11,7 +11,7 @@
           role="dialog"
           aria-modal="true"
           :aria-labelledby="titleId"
-          :class="['dialog-content', { 'dialog-fullscreen': fullscreen }]"
+          :class="['dialog-content', { 'dialog-fullscreen': fullscreen }, contentClass]"
           :style="!fullscreen ? { width: width + 'px' } : {}"
           @keydown.esc="handleClose"
           @keydown.tab="handleTabTrap"
@@ -38,7 +38,7 @@
           </div>
 
           <!-- Body -->
-          <div :class="['dialog-body', { 'dialog-body-fullscreen': fullscreen }]">
+          <div :class="['dialog-body', { 'dialog-body-fullscreen': fullscreen }, bodyClass]">
             <slot></slot>
           </div>
 
@@ -62,6 +62,8 @@ interface Props {
   width?: number
   fullscreen?: boolean
   closeOnClickOverlay?: boolean
+  contentClass?: string
+  bodyClass?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -69,6 +71,8 @@ const props = withDefaults(defineProps<Props>(), {
   width: 500,
   fullscreen: false,
   closeOnClickOverlay: true,
+  contentClass: '',
+  bodyClass: '',
 })
 
 const { t } = useI18n()

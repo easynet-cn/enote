@@ -70,6 +70,13 @@ Object.defineProperty(window, 'matchMedia', {
   }),
 })
 
+// Vite define 常量：测试中默认按桌面端运行
+Object.defineProperty(globalThis, '__IS_MOBILE__', {
+  value: false,
+  writable: true,
+  configurable: true,
+})
+
 // Mock ResizeObserver
 class MockResizeObserver {
   observe() {}

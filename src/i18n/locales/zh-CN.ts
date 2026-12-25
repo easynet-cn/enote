@@ -178,6 +178,8 @@ export default {
       message: '您有未保存的更改，确定要离开吗？',
       confirmText: '离开',
       cancelText: '取消',
+      saveAndContinue: '保存并继续',
+      discardText: '放弃更改',
     },
     toolbar: {
       heading: '标题',
@@ -766,8 +768,12 @@ export default {
     shortcutsResetAllConfirm: '确定重置所有快捷键为默认值？',
     shortcutsResetAllDone: '已重置所有快捷键',
     editorFontSize: '编辑器字体大小',
-    autoSave: '自动保存',
-    autoSaveEnabled: '启用自动保存',
+    editorFontSizeDesc:
+      '调整笔记编辑区正文字号（12–20px）；标题保持固定层级，上标与下标按比例缩放。',
+    editorFontSizePreview: '正文预览：让记录更轻松',
+    editorFontSizeCompact: '紧凑',
+    editorFontSizeStandard: '标准',
+    editorFontSizeComfortable: '舒适',
     saved: '设置已保存',
     saveFailed: '保存设置失败',
     autoBackup: '自动备份',
@@ -890,6 +896,16 @@ export default {
     mcpAccessReadOnly: '只读',
     mcpAccessDeny: '禁止',
     mcpAccessDesc: '控制 AI 通过 MCP 对此数据的访问权限',
+    // 设置导航与分组
+    searchPlaceholder: '搜索设置',
+    noResults: '未找到匹配的设置',
+    groupData: '数据与备份',
+    groupPrivacy: '隐私与护眼',
+    mcpShowTools: '展开工具权限（{count} 项）',
+    mcpHideTools: '收起工具权限',
+    mcpNoteTools: '笔记工具',
+    mcpTodoTools: '待办工具',
+    screenSaverAdvanced: '外观设置',
   },
 
   // 锁屏
@@ -1429,6 +1445,7 @@ export default {
     installing: '正在安装更新...',
     updateNow: '立即更新',
     later: '稍后提醒',
+    ignoreVersion: '忽略此版本',
     upToDate: '当前已是最新版本',
     checkFailed: '检查更新失败',
     downloadFailed: '下载更新失败',

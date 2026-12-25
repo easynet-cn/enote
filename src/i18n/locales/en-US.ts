@@ -181,6 +181,8 @@ export default {
       message: 'You have unsaved changes. Are you sure you want to leave?',
       confirmText: 'Leave',
       cancelText: 'Cancel',
+      saveAndContinue: 'Save & Continue',
+      discardText: 'Discard Changes',
     },
     toolbar: {
       heading: 'Heading',
@@ -775,8 +777,12 @@ export default {
     shortcutsResetAllConfirm: 'Reset all shortcuts to default?',
     shortcutsResetAllDone: 'All shortcuts have been reset',
     editorFontSize: 'Editor Font Size',
-    autoSave: 'Auto Save',
-    autoSaveEnabled: 'Enable auto save',
+    editorFontSizeDesc:
+      'Adjust body text in the note editor (12-20px); headings keep fixed levels, while superscript and subscript scale proportionally.',
+    editorFontSizePreview: 'Body preview: make note-taking easy',
+    editorFontSizeCompact: 'Compact',
+    editorFontSizeStandard: 'Standard',
+    editorFontSizeComfortable: 'Comfortable',
     saved: 'Settings saved',
     saveFailed: 'Failed to save settings',
     autoBackup: 'Auto Backup',
@@ -899,6 +905,16 @@ export default {
     mcpAccessReadOnly: 'Read Only',
     mcpAccessDeny: 'Deny',
     mcpAccessDesc: 'Control AI access to this data via MCP',
+    // Settings navigation and groups
+    searchPlaceholder: 'Search settings',
+    noResults: 'No matching settings',
+    groupData: 'Data & Backup',
+    groupPrivacy: 'Privacy & Eye Care',
+    mcpShowTools: 'Show tool permissions ({count})',
+    mcpHideTools: 'Hide tool permissions',
+    mcpNoteTools: 'Note Tools',
+    mcpTodoTools: 'Todo Tools',
+    screenSaverAdvanced: 'Appearance',
   },
 
   // Lock Screen
@@ -1444,6 +1460,7 @@ export default {
     installing: 'Installing update...',
     updateNow: 'Update Now',
     later: 'Later',
+    ignoreVersion: 'Ignore This Version',
     upToDate: 'You are up to date',
     checkFailed: 'Failed to check for updates',
     downloadFailed: 'Failed to download update',

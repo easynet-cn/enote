@@ -221,6 +221,7 @@
 import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Trash2 } from '@lucide/vue'
+import DOMPurify from 'dompurify'
 import { Dialog, Pagination, AppSelect } from './ui'
 import type { AppSelectOption } from './ui'
 import { appLogApi } from '../api/appLog'
@@ -405,7 +406,10 @@ const highlightedContent = computed(() => {
   }
   // 高亮 ERROR 行
   content = content.replace(/^(.*\bERROR\b.*)$/gm, '<span class="text-red-600">$1</span>')
-  return content
+  return DOMPurify.sanitize(content, {
+    ALLOWED_TAGS: ['mark', 'span'],
+    ALLOWED_ATTR: ['class'],
+  })
 })
 
 function highlightSearch() {

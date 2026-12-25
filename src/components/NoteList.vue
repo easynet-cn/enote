@@ -341,6 +341,16 @@
         />
       </div>
     </template>
+
+    <!-- 批量删除确认 -->
+    <ConfirmDialog
+      v-model="batchDeleteConfirm"
+      :title="t('editor.deleteNoteConfirm.title')"
+      :message="t('noteList.batchDeleteConfirm', { count: appStore.selectedNotes.size })"
+      type="danger"
+      :confirm-text="t('common.delete')"
+      @confirm="confirmBatchDelete"
+    />
   </aside>
 </template>
 
@@ -363,7 +373,7 @@ import {
   Move,
   Trash2,
 } from '@lucide/vue'
-import { Pagination, Tooltip, Dropdown, DropdownItem } from './ui'
+import { Pagination, Tooltip, Dropdown, DropdownItem, ConfirmDialog } from './ui'
 import NoteListSkeleton from './NoteListSkeleton.vue'
 import { stripHtml, truncateText, markdownToHtml } from '../utils'
 import { parseId } from '../utils/validation'
@@ -576,9 +586,13 @@ const handleBatchMove = async (notebookId: string) => {
   batchMoveDropdownRef.value?.close()
 }
 
-const handleBatchDelete = async () => {
-  const count = appStore.selectedNotes.size
-  if (!confirm(t('noteList.batchDeleteConfirm', { count }))) return
+const batchDeleteConfirm = ref(false)
+
+const handleBatchDelete = () => {
+  if (appStore.selectedNotes.size > 0) batchDeleteConfirm.value = true
+}
+
+const confirmBatchDelete = async () => {
   const ids = Array.from(appStore.selectedNotes).map((id) => parseId(id))
   try {
     await noteApi.batchDeleteNotes(ids)
