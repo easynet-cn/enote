@@ -2,7 +2,7 @@
 
 **Software Name:** ENote Intelligent Note Management System
 
-**Version:** V1.4.3
+**Version:** V1.4.4
 
 **Date:** November 2026
 
@@ -172,7 +172,7 @@
 
 ---
 
-*This manual is based on ENote Intelligent Note Management System V1.4.3. Please refer to the actual software for any feature updates.*
+*This manual is based on ENote Intelligent Note Management System V1.4.4. Please refer to the actual software for any feature updates.*
 
 ---
 
