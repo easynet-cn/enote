@@ -77,6 +77,24 @@ Object.defineProperty(globalThis, '__IS_MOBILE__', {
   configurable: true,
 })
 
+// jsdom 未实现 Range 的布局 API，ProseMirror 在 focus/scrollIntoView 时会调用它们
+if (typeof Range !== 'undefined' && !Range.prototype.getClientRects) {
+  Range.prototype.getClientRects = () =>
+    ({
+      length: 0,
+      item: () => null,
+      *[Symbol.iterator]() {
+        // 空矩形列表
+      },
+    }) as unknown as DOMRectList
+}
+if (typeof Range !== 'undefined' && !Range.prototype.getBoundingClientRect) {
+  Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0)
+}
+if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {}
+}
+
 // Mock ResizeObserver
 class MockResizeObserver {
   observe() {}
