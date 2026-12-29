@@ -5,12 +5,12 @@
   >
     <!-- 源码编辑面板 -->
     <div class="split-panel source-panel" :style="splitPanelStyle">
-      <div class="panel-header">{{ t('markdownEditor.source') }}</div>
+      <div class="panel-header">{{ t('editor.markdownEditor.source') }}</div>
       <textarea
         ref="sourcePanel"
         :value="source"
         class="markdown-source-panel"
-        :placeholder="t('markdownEditor.sourcePlaceholder')"
+        :placeholder="t('editor.markdownEditor.sourcePlaceholder')"
         @input="handleInput"
         @scroll="handleSourceScroll"
       />
@@ -25,7 +25,7 @@
 
     <!-- 预览面板 -->
     <div class="split-panel preview-panel">
-      <div class="panel-header">{{ t('markdownEditor.preview') }}</div>
+      <div class="panel-header">{{ t('editor.markdownEditor.preview') }}</div>
       <div ref="previewPanel" class="markdown-preview-panel" @scroll="handlePreviewScroll">
         <slot name="preview" />
       </div>

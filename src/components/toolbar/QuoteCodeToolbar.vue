@@ -1,5 +1,5 @@
 <template>
-  <div class="toolbar-section">
+  <div class="toolbar-section" :data-editor-state="editorStateTick">
     <div class="btn-group">
       <ToolbarButton
         :tooltip="t('editor.toolbarTooltip.quote')"
@@ -39,6 +39,9 @@ import type { Editor } from '@tiptap/vue-3'
 import { ToolbarButton } from '.'
 import { Quote, Code2, Code } from '@lucide/vue'
 import CodeBlockSelect from './CodeBlockSelect.vue'
+import { useEditorStateTick } from '../../composables/useEditorStateTick'
+
+const editorStateTick = useEditorStateTick()
 
 defineProps<{
   editor: Editor | null

@@ -5,7 +5,7 @@ import { getMarkdownExtensions, getRichTextExtensions } from '../config/editorEx
 import { getMarkdownFromEditor } from '../types/tiptap-markdown'
 import { ContentType } from '../types'
 import type { ShowNote } from '../types'
-import type { TocItem } from '../extensions'
+import { collectTocItems, type TocItem } from '../extensions'
 
 export interface UseEditorInstanceOptions {
   activeNote: Ref<ShowNote | null>
@@ -44,13 +44,28 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
     }, 100)
   }
 
+  const syncTocFromEditor = (ed: Pick<Editor, 'state'>) => {
+    const items = collectTocItems(ed.state.doc)
+    const current = tocItems.value
+    // 未发生变化时保持原数组引用，避免选区变动触发目录面板重复渲染
+    if (
+      current.length === items.length &&
+      current.every(
+        (item, index) =>
+          item.id === items[index]?.id &&
+          item.text === items[index]?.text &&
+          item.level === items[index]?.level &&
+          item.pos === items[index]?.pos,
+      )
+    ) {
+      return
+    }
+    tocItems.value = items
+  }
+
   const updateTocItems = () => {
     if (!editor.value) return
-    const storage = (editor.value.storage as unknown as Record<string, unknown>).tableOfContents as
-      { items: typeof tocItems.value } | undefined
-    if (storage) {
-      tocItems.value = storage.items
-    }
+    syncTocFromEditor(editor.value)
   }
 
   // 创建编辑器实例
@@ -92,10 +107,14 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
         onContentChange(
           contentType === ContentType.Markdown ? getMarkdownFromEditor(ed) : ed.getHTML(),
         )
-        updateTocItems()
+        syncTocFromEditor(ed)
       },
-      onCreate: () => {
-        updateTocItems()
+      // onCreate 在 editor.value 赋值前触发，必须使用回调参数中的实例同步初始目录
+      onCreate: ({ editor: ed }) => {
+        syncTocFromEditor(ed)
+      },
+      onTransaction: ({ editor: ed }) => {
+        syncTocFromEditor(ed)
       },
     })
 

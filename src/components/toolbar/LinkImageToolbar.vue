@@ -1,5 +1,5 @@
 <template>
-  <div class="toolbar-section">
+  <div class="toolbar-section" :data-editor-state="editorStateTick">
     <div class="btn-group">
       <ToolbarButton
         :tooltip="t('editor.toolbarTooltip.link')"
@@ -34,6 +34,9 @@ import { useI18n } from 'vue-i18n'
 import type { Editor } from '@tiptap/vue-3'
 import { ToolbarButton } from '.'
 import { Link as LinkIcon, Unlink, Image as ImageIcon } from '@lucide/vue'
+import { useEditorStateTick } from '../../composables/useEditorStateTick'
+
+const editorStateTick = useEditorStateTick()
 
 defineProps<{
   editor: Editor | null

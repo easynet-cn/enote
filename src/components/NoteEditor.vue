@@ -160,6 +160,7 @@
 <script setup lang="ts">
 import { watch, ref, computed, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { EditorContent } from '@tiptap/vue-3'
 import TiptapToolbar from './TiptapToolbar.vue'
 import EditorSettingsDialog from './EditorSettingsDialog.vue'
 import ExportDialog from './ExportDialog.vue'

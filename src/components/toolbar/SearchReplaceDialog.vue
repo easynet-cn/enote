@@ -110,8 +110,7 @@ watch(visible, (val) => {
 const updateSearchState = () => {
   if (!props.editor) return
   const storage = (props.editor.storage as unknown as Record<string, unknown>).searchAndReplace as
-    | { results: unknown[]; currentIndex: number }
-    | undefined
+    { results: unknown[]; currentIndex: number } | undefined
   if (storage) {
     searchResultCount.value = storage.results.length
     currentSearchIndex.value = storage.currentIndex

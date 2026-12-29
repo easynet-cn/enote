@@ -1,5 +1,5 @@
 <template>
-  <div class="toolbar-section">
+  <div class="toolbar-section" :data-editor-state="editorStateTick">
     <div class="btn-group">
       <ToolbarButton
         :tooltip="t('editor.toolbarTooltip.bold')"
@@ -54,8 +54,10 @@ import type { Editor } from '@tiptap/vue-3'
 import { useI18n } from 'vue-i18n'
 import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Code } from '@lucide/vue'
 import ToolbarButton from './ToolbarButton.vue'
+import { useEditorStateTick } from '../../composables/useEditorStateTick'
 
 const { t } = useI18n()
+const editorStateTick = useEditorStateTick()
 
 interface Props {
   editor: Editor | null

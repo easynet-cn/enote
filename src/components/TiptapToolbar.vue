@@ -46,7 +46,12 @@
     </button>
 
     <!-- 中间可滚动区域：编辑工具 -->
-    <div class="tiptap-toolbar" ref="toolbarRef" @scroll="updateScrollState">
+    <div
+      class="tiptap-toolbar"
+      ref="toolbarRef"
+      :data-editor-state="editorStateTick"
+      @scroll="updateScrollState"
+    >
       <!-- 富文本模式工具栏 -->
       <template v-if="!isMarkdownMode && editor">
         <HeadingFontToolbar
@@ -189,10 +194,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onUnmounted, onBeforeUnmount, computed } from 'vue'
+import { ref, toRef, watch, onMounted, onUnmounted, onBeforeUnmount, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Editor } from '@tiptap/vue-3'
 import { ContentType, MarkdownLayout } from '../types'
+import { provideEditorStateTick } from '../composables/useEditorStateTick'
 import { Tooltip } from './ui'
 import {
   Bold,
@@ -263,6 +269,9 @@ const emit = defineEmits<{
 
 // 是否为 Markdown 模式
 const isMarkdownMode = computed(() => props.contentType === ContentType.Markdown)
+
+// 订阅编辑器事务，驱动工具栏 isActive/can 的模板实时刷新
+const editorStateTick = provideEditorStateTick(toRef(props, 'editor'))
 
 // 编辑器状态同步
 const headingLevel = ref('0')

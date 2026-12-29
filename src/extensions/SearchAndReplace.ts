@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 export interface SearchAndReplaceOptions {
@@ -55,7 +55,7 @@ function findSearchResults(
     while (index !== -1) {
       results.push({
         from: pos + index,
-        to: pos + index + term.length,
+        to: pos + index + searchTerm.length,
       })
       index = nodeText.indexOf(term, index + 1)
     }
@@ -87,17 +87,15 @@ export const SearchAndReplace = Extension.create<SearchAndReplaceOptions, Search
 
   addCommands() {
     return {
+      // 命令统一只修改传入的 tr 与 storage，由 TipTap CommandManager 单次 dispatch；
+      // 在命令内部调用 editor.view.dispatch 会导致同一 tr 被二次派发并抛出
+      // RangeError: Applying a mismatched transaction。
       setSearchTerm:
         (searchTerm: string) =>
-        ({ editor }) => {
+        ({ tr }) => {
           this.storage.searchTerm = searchTerm
           this.storage.currentIndex = 0
-          this.storage.results = findSearchResults(
-            editor.state.doc,
-            searchTerm,
-            this.storage.caseSensitive,
-          )
-          editor.view.dispatch(editor.state.tr)
+          this.storage.results = findSearchResults(tr.doc, searchTerm, this.storage.caseSensitive)
           return true
         },
 
@@ -108,36 +106,41 @@ export const SearchAndReplace = Extension.create<SearchAndReplaceOptions, Search
 
       setCaseSensitive:
         (caseSensitive: boolean) =>
-        ({ editor }) => {
+        ({ tr }) => {
           this.storage.caseSensitive = caseSensitive
-          this.storage.results = findSearchResults(
-            editor.state.doc,
-            this.storage.searchTerm,
-            caseSensitive,
-          )
-          editor.view.dispatch(editor.state.tr)
+          this.storage.currentIndex = 0
+          this.storage.results = findSearchResults(tr.doc, this.storage.searchTerm, caseSensitive)
           return true
         },
 
       nextSearchResult:
         () =>
-        ({ editor }) => {
+        ({ tr }) => {
+          this.storage.results = findSearchResults(
+            tr.doc,
+            this.storage.searchTerm,
+            this.storage.caseSensitive,
+          )
           if (this.storage.results.length === 0) return false
 
           this.storage.currentIndex = (this.storage.currentIndex + 1) % this.storage.results.length
 
           const result = this.storage.results[this.storage.currentIndex]
           if (result) {
-            editor.commands.setTextSelection({ from: result.from, to: result.to })
+            tr.setSelection(TextSelection.create(tr.doc, result.from, result.to))
           }
 
-          editor.view.dispatch(editor.state.tr)
           return true
         },
 
       previousSearchResult:
         () =>
-        ({ editor }) => {
+        ({ tr }) => {
+          this.storage.results = findSearchResults(
+            tr.doc,
+            this.storage.searchTerm,
+            this.storage.caseSensitive,
+          )
           if (this.storage.results.length === 0) return false
 
           this.storage.currentIndex =
@@ -146,67 +149,73 @@ export const SearchAndReplace = Extension.create<SearchAndReplaceOptions, Search
 
           const result = this.storage.results[this.storage.currentIndex]
           if (result) {
-            editor.commands.setTextSelection({ from: result.from, to: result.to })
+            tr.setSelection(TextSelection.create(tr.doc, result.from, result.to))
           }
 
-          editor.view.dispatch(editor.state.tr)
           return true
         },
 
       replaceCurrentResult:
         () =>
-        ({ editor, tr }) => {
-          if (this.storage.results.length === 0) return false
-
-          const result = this.storage.results[this.storage.currentIndex]
-          if (!result) return false
-
-          tr.insertText(this.storage.replaceTerm, result.from, result.to)
-          editor.view.dispatch(tr)
-
-          // Synchronously update results after replacement
-          this.storage.results = findSearchResults(
-            editor.state.doc,
+        ({ tr }) => {
+          const results = findSearchResults(
+            tr.doc,
             this.storage.searchTerm,
             this.storage.caseSensitive,
           )
-          if (this.storage.currentIndex >= this.storage.results.length) {
-            this.storage.currentIndex = Math.max(0, this.storage.results.length - 1)
+          if (results.length === 0) {
+            this.storage.results = []
+            this.storage.currentIndex = 0
+            return false
           }
-          editor.view.dispatch(editor.state.tr)
+
+          const index = Math.min(this.storage.currentIndex, results.length - 1)
+          const result = results[index]!
+          tr.insertText(this.storage.replaceTerm, result.from, result.to)
+
+          // 基于替换后的 tr.doc 同步刷新结果，供装饰插件在同一次 dispatch 中使用
+          this.storage.results = findSearchResults(
+            tr.doc,
+            this.storage.searchTerm,
+            this.storage.caseSensitive,
+          )
+          this.storage.currentIndex = Math.min(index, Math.max(0, this.storage.results.length - 1))
 
           return true
         },
 
       replaceAllResults:
         () =>
-        ({ editor, tr }) => {
-          if (this.storage.results.length === 0) return false
+        ({ tr }) => {
+          const results = findSearchResults(
+            tr.doc,
+            this.storage.searchTerm,
+            this.storage.caseSensitive,
+          )
+          if (results.length === 0) {
+            this.storage.results = []
+            this.storage.currentIndex = 0
+            return false
+          }
 
-          // Replace from end to start to maintain positions
-          const results = [...this.storage.results].reverse()
-          for (const result of results) {
+          // 从后往前替换，保证前面的位置偏移不受影响
+          for (const result of [...results].reverse()) {
             tr.insertText(this.storage.replaceTerm, result.from, result.to)
           }
-          editor.view.dispatch(tr)
 
-          // Clear results
           this.storage.results = []
           this.storage.currentIndex = 0
 
           return true
         },
 
-      clearSearch:
-        () =>
-        ({ editor }) => {
-          this.storage.searchTerm = ''
-          this.storage.replaceTerm = ''
-          this.storage.results = []
-          this.storage.currentIndex = 0
-          editor.view.dispatch(editor.state.tr)
-          return true
-        },
+      clearSearch: () => () => {
+        this.storage.searchTerm = ''
+        this.storage.replaceTerm = ''
+        this.storage.results = []
+        this.storage.currentIndex = 0
+        return true
+      },
     }
   },
 

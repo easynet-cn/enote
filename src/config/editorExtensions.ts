@@ -4,8 +4,6 @@ import TextAlign from '@tiptap/extension-text-align'
 import { TextStyle } from '@tiptap/extension-text-style'
 import Color from '@tiptap/extension-color'
 import Highlight from '@tiptap/extension-highlight'
-import Underline from '@tiptap/extension-underline'
-import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
 import { Table } from '@tiptap/extension-table'
 import { TableRow } from '@tiptap/extension-table-row'
@@ -71,17 +69,19 @@ function buildCoreExtensions(): AnyExtension[] {
   const extensions: AnyExtension[] = [
     StarterKit.configure({
       codeBlock: false, // 禁用默认代码块，使用带高亮的版本
+      // StarterKit v3 已内置 link/underline，直接配置以避免重复扩展告警
+      link: {
+        openOnClick: false,
+        HTMLAttributes: {
+          class: 'text-blue-500 underline cursor-pointer',
+        },
+      },
+      underline: {},
     }),
     TextAlign.configure({
       types: ['heading', 'paragraph'],
     }),
     TextStyle,
-    Link.configure({
-      openOnClick: false,
-      HTMLAttributes: {
-        class: 'text-blue-500 underline cursor-pointer',
-      },
-    }),
     CharacterCount,
     DragHandle,
     TableOfContents,
@@ -102,7 +102,6 @@ function buildCoreExtensions(): AnyExtension[] {
 const formattingExtensions: AnyExtension[] = [
   Color,
   Highlight.configure({ multicolor: true }),
-  Underline,
   FontFamily,
   FontSize,
   Subscript,
